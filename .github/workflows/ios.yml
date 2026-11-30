@@ -63,7 +63,8 @@ jobs:
               info = plistlib.load(stream)
           assert info.get("UIDeviceFamily") == [1], f"Expected iPhone-only UIDeviceFamily [1], got {info.get('UIDeviceFamily')}"
           assert info.get("UIRequiresFullScreen") is True, "UIRequiresFullScreen is not enabled in the built app"
-          assert info.get("UISupportedInterfaceOrientations") == ["UIInterfaceOrientationPortrait"], f"Unexpected orientations: {info.get('UISupportedInterfaceOrientations')}"
+          orientations = info.get("UISupportedInterfaceOrientations", [])
+          assert orientations == ["UIInterfaceOrientationPortrait"], f"Unexpected orientations: {orientations}"
           print("Verified: iPhone-only, full-screen, portrait")
           PY
 
