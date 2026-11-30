@@ -215,10 +215,13 @@ struct ContentView: View {
             .ignoresSafeArea()
         }
         .alert("VEIL", isPresented: Binding(
-            get: { pendingContact != nil || scanMessage != nil },
-            set: { if !$0 { pendingContact = nil; scanMessage = nil } }
+            get: { pendingContact != nil || scanMessage != nil || chat.incomingName != nil },
+            set: { if !$0 { pendingContact = nil; scanMessage = nil; if chat.incomingName != nil { chat.respondToInvitation(false) } } }
         )) {
-            if pendingContact != nil {
+            if chat.incomingName != nil {
+                Button("Принять") { chat.respondToInvitation(true) }
+                Button("Отклонить", role: .cancel) { chat.respondToInvitation(false) }
+            } else if pendingContact != nil {
                 Button("Добавить контакт") {
                     if let contact = pendingContact { contacts.add(contact) }
                     pendingContact = nil
@@ -228,20 +231,13 @@ struct ContentView: View {
                 Button("ОК", role: .cancel) { scanMessage = nil }
             }
         } message: {
-            if let contact = pendingContact {
+            if let name = chat.incomingName {
+                Text(name + " хочет подключиться к VEIL.")
+            } else if let contact = pendingContact {
                 Text("Добавить контакт " + contact.shortID + "? Отпечаток: " + contact.fingerprint)
             } else {
                 Text(scanMessage ?? "Неизвестная ошибка.")
             }
-        }
-        .alert("Запрос на подключение", isPresented: Binding(
-            get: { chat.incomingName != nil },
-            set: { if !$0 { chat.respondToInvitation(false) } }
-        )) {
-            Button("Принять") { chat.respondToInvitation(true) }
-            Button("Отклонить", role: .cancel) { chat.respondToInvitation(false) }
-        } message: {
-            Text((chat.incomingName ?? "Устройство") + " хочет подключиться к VEIL.")
         }
     }
 
