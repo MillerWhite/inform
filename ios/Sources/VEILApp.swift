@@ -374,7 +374,34 @@ struct ContentView: View {
     var body: some View {
         ZStack {
             background
-            if chat.connectedName != nil {
+            if let flow = activeQRFlow {
+                Group {
+                    switch flow {
+                    case .identity:
+                        IdentityCardView(onClose: { activeQRFlow = nil })
+                    case .scanner:
+                        QRScannerScreen(
+                            onCode: { code in
+                                activeQRFlow = nil
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                                    do { pendingContact = try contacts.validatePayload(code) }
+                                    catch { scanMessage = error.localizedDescription }
+                                }
+                            },
+                            onError: { message in
+                                activeQRFlow = nil
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                                    scanMessage = message
+                                }
+                            },
+                            onClose: { activeQRFlow = nil }
+                        )
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color.black.ignoresSafeArea())
+                .transition(.opacity)
+            } else if chat.connectedName != nil {
                 conversation
                     .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .move(edge: .leading).combined(with: .opacity)))
             } else {
@@ -390,11 +417,13 @@ struct ContentView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     bottomBar
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .transition(.opacity)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(ink.ignoresSafeArea())
+        .ignoresSafeArea(.container, edges: .all)
         .preferredColorScheme(.dark)
         .onAppear { chat.start() }
         .onChange(of: selectedMedia) { _, item in
@@ -425,37 +454,6 @@ struct ContentView: View {
             }
         }
         .quickLookPreview($previewURL)
-        .fullScreenCover(item: $activeQRFlow, onDismiss: {
-            if let code = scannedQRPayload {
-                scannedQRPayload = nil
-                do { pendingContact = try contacts.validatePayload(code) }
-                catch { scanMessage = error.localizedDescription }
-            } else if let message = scannerError {
-                scannerError = nil
-                scanMessage = message
-            }
-        }) { flow in
-            Group {
-                switch flow {
-                case .identity:
-                    IdentityCardView()
-                case .scanner:
-                    QRScannerScreen(
-                        onCode: { code in
-                            scannedQRPayload = code
-                            activeQRFlow = nil
-                        },
-                        onError: { message in
-                            scannerError = message
-                            activeQRFlow = nil
-                        },
-                        onClose: { activeQRFlow = nil }
-                    )
-                }
-            }
-            .preferredColorScheme(.dark)
-            .ignoresSafeArea(.container, edges: .all)
-        }
         .alert("VEIL", isPresented: Binding(
             get: { pendingContact != nil || scanMessage != nil || chat.incomingName != nil },
             set: { if !$0 { pendingContact = nil; scanMessage = nil; if chat.incomingName != nil { chat.respondToInvitation(false) } } }
