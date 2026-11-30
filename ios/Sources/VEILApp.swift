@@ -187,6 +187,9 @@ struct ContentView: View {
     @EnvironmentObject private var chat: NearbyChat
     @State private var draft = ""
     @State private var showIdentityCard = false
+    @State private var showQRScanner = false
+    @State private var pendingContact: VEILContact?
+    @State private var scanMessage: String?
     var body: some View {
         VStack(spacing: 0) {
             header
@@ -195,6 +198,37 @@ struct ContentView: View {
         .background(Color(red: 0.035, green: 0.04, blue: 0.055).ignoresSafeArea())
         .onAppear { chat.start() }
         .sheet(isPresented: $showIdentityCard) { IdentityCardView() }
+        .sheet(isPresented: $showQRScanner) {
+            QRScannerView { code in
+                showQRScanner = false
+                do { pendingContact = try ContactStore.shared.validatePayload(code) }
+                catch { scanMessage = error.localizedDescription }
+            } onError: { message in
+                scanMessage = message
+                showQRScanner = false
+            }
+            .ignoresSafeArea()
+        }
+        .alert("VEIL", isPresented: Binding(
+            get: { pendingContact != nil || scanMessage != nil },
+            set: { if !$0 { pendingContact = nil; scanMessage = nil } }
+        )) {
+            if pendingContact != nil {
+                Button("Добавить контакт") {
+                    if let contact = pendingContact { ContactStore.shared.add(contact) }
+                    pendingContact = nil
+                }
+                Button("Отмена", role: .cancel) { pendingContact = nil }
+            } else {
+                Button("ОК", role: .cancel) { scanMessage = nil }
+            }
+        } message: {
+            if let contact = pendingContact {
+                Text("Добавить контакт " + contact.shortID + "? Сверьте полный отпечаток ключа.")
+            } else {
+                Text(scanMessage ?? "Неизвестная ошибка.")
+            }
+        }
         .alert("Запрос на подключение", isPresented: Binding(
             get: { chat.incomingName != nil },
             set: { if !$0 { chat.respondToInvitation(false) } }
