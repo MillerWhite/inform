@@ -878,7 +878,7 @@ struct ContentView: View {
         } else {
             Button { previewURL = url } label: {
                 Label(name, systemImage: "doc.fill").font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(messageForeground).lineLimit(2)
+                    .foregroundStyle(isLocal ? ink : .white).lineLimit(2)
             }.buttonStyle(.plain)
         }
     }
