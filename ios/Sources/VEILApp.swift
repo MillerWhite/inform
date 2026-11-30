@@ -34,7 +34,7 @@ final class NearbyChat: NSObject, ObservableObject {
 
     override init() {
         let defaults = UserDefaults.standard
-        let savedIdentity = defaults.string(forKey: "veil.identity") ?? ("VEIL-" + String(UUID().uuidString.prefix(8)))
+        let savedIdentity = "VEIL-" + String(IdentityVault.shared.fingerprint.prefix(10))
         defaults.set(savedIdentity, forKey: "veil.identity")
         peerID = MCPeerID(displayName: savedIdentity)
         identity = savedIdentity
