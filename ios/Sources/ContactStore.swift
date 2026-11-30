@@ -1,6 +1,7 @@
 import SwiftUI
 import AVFoundation
 import CryptoKit
+import MultipeerConnectivity
 
 struct VEILContact: Codable, Identifiable, Equatable {
     let fingerprint: String
