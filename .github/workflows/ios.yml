@@ -75,6 +75,7 @@ jobs:
           test -d "$APP_PATH"
           mkdir -p "$RUNNER_TEMP/veil-ipa/Payload"
           ditto "$APP_PATH" "$RUNNER_TEMP/veil-ipa/Payload/VEIL.app"
+          cd "$RUNNER_TEMP/veil-ipa"
           /usr/bin/zip -qry "$GITHUB_WORKSPACE/VEIL.ipa" Payload
           test -s "$GITHUB_WORKSPACE/VEIL.ipa"
 
