@@ -73,7 +73,7 @@ private enum VEILQRCode {
         guard let output = filter.outputImage else { return nil }
         let scaled = output.transformed(by: CGAffineTransform(scaleX: 10, y: 10))
         guard let cgImage = context.createCGImage(scaled, from: scaled.extent) else { return nil }
-        return UIImage(cgImage: cgImage, scale: UIScreen.main.scale, orientation: .up)
+        return UIImage(cgImage: cgImage)
     }
 }
 
