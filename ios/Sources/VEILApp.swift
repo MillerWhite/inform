@@ -169,13 +169,23 @@ extension NearbyChat: MCNearbyServiceAdvertiserDelegate, MCNearbyServiceBrowserD
         DispatchQueue.main.async {
             switch state {
             case .connected:
+                guard self.peerFingerprints[peerID] != nil else {
+                    self.session.disconnect()
+                    self.status = "Отклонено: контакт не подтверждён"
+                    return
+                }
                 self.connectedName = peerID.displayName
-                self.status = "Защищённое соединение с \(peerID.displayName)"
+                self.status = "Проверяем криптографическую личность…"
                 self.peers.removeAll { $0 == peerID }
+                let challenge = Data((0..<32).map { _ in UInt8.random(in: 0...255) })
+                self.pendingChallenges[peerID] = challenge
+                self.sendPacket(WirePacket(type: "challenge", challenge: challenge.base64EncodedString()), to: peerID)
             case .connecting:
                 self.status = "Устанавливаем соединение…"
             case .notConnected:
                 self.connectedName = nil
+                self.authenticatedPeers.remove(peerID)
+                self.pendingChallenges.removeValue(forKey: peerID)
                 self.status = "Устройство отключено"
             @unknown default: self.status = "Состояние соединения изменилось"
             }
