@@ -201,10 +201,7 @@ extension NearbyChat: MCNearbyServiceAdvertiserDelegate, MCNearbyServiceBrowserD
                   let signature = IdentityVault.shared.sign(challenge) else { return }
             sendPacket(WirePacket(type: "proof", signature: signature.base64EncodedString()), to: peerID)
         case "proof":
-            guard let fingerprint = peerFingerprints[peerID],
-                  let challenge = pendingChallenges.removeValue(forKey: peerID),
-                  let encoded = packet.signature,
-                  let signature = Data(base64Encoded: encoded) else {
+            guard let encoded = packet.signature, let signature = Data(base64Encoded: encoded) else {
                 DispatchQueue.main.async {
                     self.status = "Проверка личности не пройдена"
                     session.disconnect()
@@ -212,7 +209,9 @@ extension NearbyChat: MCNearbyServiceAdvertiserDelegate, MCNearbyServiceBrowserD
                 return
             }
             DispatchQueue.main.async {
-                guard let keyData = ContactStore.shared.publicKeyData(for: fingerprint),
+                guard let fingerprint = self.peerFingerprints[peerID],
+                      let challenge = self.pendingChallenges.removeValue(forKey: peerID),
+                      let keyData = ContactStore.shared.publicKeyData(for: fingerprint),
                       let publicKey = try? Curve25519.Signing.PublicKey(rawRepresentation: keyData),
                       publicKey.isValidSignature(signature, for: challenge) else {
                     self.status = "Проверка личности не пройдена"
@@ -223,8 +222,9 @@ extension NearbyChat: MCNearbyServiceAdvertiserDelegate, MCNearbyServiceBrowserD
                 self.status = "Личность собеседника подтверждена · канал зашифрован"
             }
         case "message":
-            guard authenticatedPeers.contains(peerID), let text = packet.text, let date = packet.date else { return }
+            guard let text = packet.text, let date = packet.date else { return }
             DispatchQueue.main.async {
+                guard self.authenticatedPeers.contains(peerID) else { return }
                 self.messages.append(VeilMessage(id: UUID(), sender: peerID.displayName, text: text, date: date, isLocal: false))
                 self.persistMessages()
             }
