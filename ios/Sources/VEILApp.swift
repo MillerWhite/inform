@@ -248,15 +248,23 @@ struct ContentView: View {
         .onAppear { chat.start() }
         .sheet(isPresented: $showIdentityCard) { IdentityCardView() }
         .sheet(isPresented: $showQRScanner) {
-            QRScannerView { code in
-                showQRScanner = false
-                do { pendingContact = try contacts.validatePayload(code) }
-                catch { scanMessage = error.localizedDescription }
-            } onError: { message in
-                scanMessage = message
-                showQRScanner = false
+            NavigationStack {
+                QRScannerView { code in
+                    showQRScanner = false
+                    do { pendingContact = try contacts.validatePayload(code) }
+                    catch { scanMessage = error.localizedDescription }
+                } onError: { message in
+                    scanMessage = message
+                    showQRScanner = false
+                }
+                .navigationTitle("Сканировать QR")
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Закрыть") { showQRScanner = false }
+                    }
+                }
             }
-            .ignoresSafeArea()
+            .preferredColorScheme(.dark)
         }
         .alert("VEIL", isPresented: Binding(
             get: { pendingContact != nil || scanMessage != nil || chat.incomingName != nil },
