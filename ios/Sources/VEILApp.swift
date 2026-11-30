@@ -338,8 +338,15 @@ struct ContentView: View {
     @EnvironmentObject private var chat: NearbyChat
     @StateObject private var contacts = ContactStore.shared
     @State private var draft = ""
-    @State private var showIdentityCard = false
-    @State private var showQRScanner = false
+    @State private var activeQRFlow: QRFlow?
+    @State private var scannedQRPayload: String?
+    @State private var scannerError: String?
+
+    private enum QRFlow: String, Identifiable {
+        case identity
+        case scanner
+        var id: String { rawValue }
+    }
     @State private var pendingContact: VEILContact?
     @State private var scanMessage: String?
     @State private var showFilePicker = false
@@ -418,27 +425,36 @@ struct ContentView: View {
             }
         }
         .quickLookPreview($previewURL)
-        .fullScreenCover(isPresented: $showIdentityCard) {
-            IdentityCardView().preferredColorScheme(.dark)
-        }
-        .fullScreenCover(isPresented: $showQRScanner) {
-            NavigationStack {
-                QRScannerView { code in
-                    showQRScanner = false
-                    do { pendingContact = try contacts.validatePayload(code) }
-                    catch { scanMessage = error.localizedDescription }
-                } onError: { message in
-                    scanMessage = message
-                    showQRScanner = false
-                }
-                .navigationTitle("Сканировать QR")
-                .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("Закрыть") { showQRScanner = false }
-                    }
+        .fullScreenCover(item: $activeQRFlow, onDismiss: {
+            if let code = scannedQRPayload {
+                scannedQRPayload = nil
+                do { pendingContact = try contacts.validatePayload(code) }
+                catch { scanMessage = error.localizedDescription }
+            } else if let message = scannerError {
+                scannerError = nil
+                scanMessage = message
+            }
+        }) { flow in
+            Group {
+                switch flow {
+                case .identity:
+                    IdentityCardView()
+                case .scanner:
+                    QRScannerScreen(
+                        onCode: { code in
+                            scannedQRPayload = code
+                            activeQRFlow = nil
+                        },
+                        onError: { message in
+                            scannerError = message
+                            activeQRFlow = nil
+                        },
+                        onClose: { activeQRFlow = nil }
+                    )
                 }
             }
             .preferredColorScheme(.dark)
+            .ignoresSafeArea(.container, edges: .all)
         }
         .alert("VEIL", isPresented: Binding(
             get: { pendingContact != nil || scanMessage != nil || chat.incomingName != nil },
@@ -491,7 +507,7 @@ struct ContentView: View {
                 }
             }
             Spacer()
-            Button { showIdentityCard = true } label: {
+            Button { activeQRFlow = .identity } label: {
                 Image(systemName: "qrcode").font(.system(size: 18, weight: .medium))
                     .foregroundStyle(.white).frame(width: 44, height: 44).contentShape(Circle())
             }.buttonStyle(GlassPressStyle()).accessibilityLabel("Моя QR-карточка")
@@ -515,7 +531,7 @@ struct ContentView: View {
                     discoveryCard.padding(.top, 34)
 
                     HStack(spacing: 22) {
-                        Button { showQRScanner = true } label: {
+                        Button { activeQRFlow = .scanner } label: {
                             Label("Сканировать QR", systemImage: "qrcode.viewfinder").font(.system(size: 13, weight: .semibold))
                         }.buttonStyle(.plain).foregroundStyle(accent)
                         Button { showIdentityCard = true } label: {
