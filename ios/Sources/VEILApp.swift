@@ -1,4 +1,5 @@
 import SwiftUI
+import QuickLook
 import CryptoKit
 import MultipeerConnectivity
 import UniformTypeIdentifiers
