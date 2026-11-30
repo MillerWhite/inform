@@ -418,8 +418,10 @@ struct ContentView: View {
             }
         }
         .quickLookPreview($previewURL)
-        .sheet(isPresented: $showIdentityCard) { IdentityCardView().presentationDetents([.large]).presentationDragIndicator(.visible) }
-        .sheet(isPresented: $showQRScanner) {
+        .fullScreenCover(isPresented: $showIdentityCard) {
+            IdentityCardView().preferredColorScheme(.dark)
+        }
+        .fullScreenCover(isPresented: $showQRScanner) {
             NavigationStack {
                 QRScannerView { code in
                     showQRScanner = false
@@ -478,132 +480,89 @@ struct ContentView: View {
     }
 
     private var topBar: some View {
-        HStack(spacing: 11) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 13, style: .continuous)
-                    .fill(LinearGradient(colors: [accent, Color(red: 0.20, green: 0.42, blue: 0.78)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                Image(systemName: "eye").font(.system(size: 19, weight: .semibold)).foregroundStyle(.white)
-            }
-            .frame(width: 42, height: 42)
+        HStack(spacing: 12) {
+            Image(systemName: "eye").font(.system(size: 22, weight: .medium)).foregroundStyle(accent).frame(width: 34, height: 34)
             VStack(alignment: .leading, spacing: 2) {
-                Text("VEIL").font(.system(size: 19, weight: .bold, design: .rounded)).tracking(2.8)
+                Text("VEIL").font(.system(size: 20, weight: .bold, design: .rounded)).tracking(3.2)
                 HStack(spacing: 6) {
-                    Circle().fill(chat.isScanning ? Color.green : Color.white.opacity(0.35)).frame(width: 6, height: 6)
-                    Text(chat.isScanning ? "НА СВЯЗИ · ПОИСК" : "ЛИЧНОЕ ПРОСТРАНСТВО")
-                        .font(.system(size: 9, weight: .semibold)).tracking(1.0).foregroundStyle(.white.opacity(0.48))
+                    Circle().fill(chat.isScanning ? Color.green : .white.opacity(0.35)).frame(width: 6, height: 6)
+                    Text(chat.isScanning ? "ПОИСК АКТИВЕН" : "ПРИВАТНАЯ СВЯЗЬ")
+                        .font(.system(size: 9, weight: .semibold)).tracking(1.5).foregroundStyle(.white.opacity(0.48))
                 }
             }
             Spacer()
             Button { showIdentityCard = true } label: {
                 Image(systemName: "qrcode").font(.system(size: 18, weight: .medium))
-                    .foregroundStyle(.white).frame(width: 42, height: 42)
-                    .background(Color.white.opacity(0.075), in: Circle())
-            }.buttonStyle(GlassPressStyle())
+                    .foregroundStyle(.white).frame(width: 44, height: 44).contentShape(Circle())
+            }.buttonStyle(GlassPressStyle()).accessibilityLabel("Моя QR-карточка")
         }
-        .padding(.horizontal, 24)
-        .padding(.top, 8)
-        .padding(.bottom, 12)
+        .padding(.horizontal, 22).padding(.top, 8).padding(.bottom, 12)
     }
 
     private var nearbyScreen: some View {
         GeometryReader { geometry in
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
-                    VStack(alignment: .leading, spacing: 9) {
-                        Text("Общение\nбез границ.")
-                            .font(.system(size: min(geometry.size.width * 0.105, 42), weight: .bold, design: .rounded))
-                            .tracking(-1.5)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Связь.\nБез лишнего.")
+                            .font(.system(size: min(geometry.size.width * 0.105, 43), weight: .bold, design: .rounded))
+                            .tracking(-1.7).fixedSize(horizontal: false, vertical: true)
+                        Text("Находите доверенные устройства рядом и общайтесь напрямую.")
+                            .font(.system(size: 15)).foregroundStyle(.white.opacity(0.55))
                             .fixedSize(horizontal: false, vertical: true)
-                        Text("Находите друг друга рядом. Приватно. Напрямую.")
-                            .font(.system(size: 14, weight: .regular))
-                            .foregroundStyle(.white.opacity(0.53))
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .padding(.top, 20)
+                    }.padding(.top, 22)
 
-                    discoveryCard
-                        .padding(.top, 28)
+                    discoveryCard.padding(.top, 34)
 
-                    HStack(spacing: 0) {
+                    HStack(spacing: 22) {
                         Button { showQRScanner = true } label: {
-                            HStack(spacing: 9) {
-                                Image(systemName: "qrcode.viewfinder").font(.system(size: 18, weight: .medium))
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text("Сканировать").font(.system(size: 12, weight: .semibold))
-                                    Text("Добавить контакт").font(.system(size: 10)).foregroundStyle(.white.opacity(0.48))
-                                }
-                                Spacer(minLength: 0)
-                            }
-                            .foregroundStyle(.white)
-                            .padding(.vertical, 15).padding(.horizontal, 13)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(GlassPressStyle())
-                        Rectangle().fill(.white.opacity(0.10)).frame(width: 1, height: 34)
+                            Label("Сканировать QR", systemImage: "qrcode.viewfinder").font(.system(size: 13, weight: .semibold))
+                        }.buttonStyle(.plain).foregroundStyle(accent)
                         Button { showIdentityCard = true } label: {
-                            HStack(spacing: 9) {
-                                Image(systemName: "person.crop.rectangle").font(.system(size: 18, weight: .medium))
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text("Мой QR").font(.system(size: 12, weight: .semibold))
-                                    Text("Поделиться ID").font(.system(size: 10)).foregroundStyle(.white.opacity(0.48))
-                                }
-                                Spacer(minLength: 0)
-                            }
-                            .foregroundStyle(.white)
-                            .padding(.vertical, 15).padding(.horizontal, 13)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(GlassPressStyle())
-                    }
-                    .background(Color.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .padding(.top, 18)
+                            Label("Мой код", systemImage: "qrcode").font(.system(size: 13, weight: .semibold))
+                        }.buttonStyle(.plain).foregroundStyle(.white.opacity(0.78))
+                    }.padding(.top, 25)
 
                     if !chat.peers.isEmpty {
-                        sectionHeader("ЛЮДИ РЯДОМ", trailing: "\(chat.peers.count)")
-                            .padding(.top, 28)
-                        VStack(spacing: 2) {
+                        sectionHeader("УСТРОЙСТВА РЯДОМ", trailing: "\(chat.peers.count)").padding(.top, 34)
+                        VStack(spacing: 0) {
                             ForEach(chat.peers, id: \.self) { peer in
                                 Button { chat.connect(peer) } label: {
-                                    HStack(spacing: 12) {
+                                    HStack(spacing: 13) {
                                         peerAvatar(peer.displayName)
                                         VStack(alignment: .leading, spacing: 4) {
                                             Text(peer.displayName).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
-                                            Text("Доверенный контакт").font(.system(size: 11)).foregroundStyle(.white.opacity(0.45))
+                                            Text("Доверенный контакт").font(.system(size: 11)).foregroundStyle(.white.opacity(0.43))
                                         }
                                         Spacer()
-                                        Image(systemName: "arrow.up.right").font(.system(size: 13, weight: .medium)).foregroundStyle(accent)
-                                    }.padding(.vertical, 12).contentShape(Rectangle())
-                                }.buttonStyle(GlassPressStyle())
-                                if peer != chat.peers.last { Divider().overlay(.white.opacity(0.08)).padding(.leading, 54) }
+                                        Image(systemName: "arrow.up.right").foregroundStyle(accent)
+                                    }.padding(.vertical, 13).contentShape(Rectangle())
+                                }.buttonStyle(.plain)
+                                if peer != chat.peers.last { Divider().overlay(.white.opacity(0.09)) }
                             }
-                        }.padding(.horizontal, 4)
+                        }.padding(.top, 8)
                     }
 
                     if !contacts.contacts.isEmpty {
-                        sectionHeader("ВАШИ КОНТАКТЫ", trailing: "\(contacts.contacts.count)")
-                            .padding(.top, 25)
-                        VStack(spacing: 2) {
-                            ForEach(contacts.contacts) { contact in
-                                HStack(spacing: 12) {
-                                    peerAvatar(contact.alias)
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text(contact.alias).font(.system(size: 14, weight: .semibold))
-                                        Text(String(contact.fingerprint.prefix(18)) + "…")
-                                            .font(.system(size: 9, design: .monospaced)).foregroundStyle(.white.opacity(0.42))
-                                    }
-                                    Spacer()
-                                    Image(systemName: "checkmark.seal.fill").foregroundStyle(.green.opacity(0.8))
-                                }.padding(.vertical, 11)
-                            }
-                        }.padding(.horizontal, 4)
+                        sectionHeader("СОХРАНЁННЫЕ КОНТАКТЫ", trailing: "\(contacts.contacts.count)").padding(.top, 30)
+                        ForEach(contacts.contacts) { contact in
+                            HStack(spacing: 13) {
+                                peerAvatar(contact.alias)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(contact.alias).font(.system(size: 14, weight: .semibold))
+                                    Text(String(contact.fingerprint.prefix(18)) + "…")
+                                        .font(.system(size: 9, design: .monospaced)).foregroundStyle(.white.opacity(0.4))
+                                }
+                                Spacer()
+                                Image(systemName: "checkmark.seal.fill").foregroundStyle(.green.opacity(0.8))
+                            }.padding(.vertical, 11)
+                        }
                     }
-
-                    Text("Поиск работает между устройствами поблизости и зависит от разрешений iOS.")
-                        .font(.system(size: 10)).foregroundStyle(.white.opacity(0.32))
-                        .padding(.top, 26).padding(.bottom, 18)
+                    Text("Связь поблизости зависит от Bluetooth, Wi-Fi и разрешений iOS.")
+                        .font(.system(size: 10)).foregroundStyle(.white.opacity(0.34))
+                        .padding(.top, 28).padding(.bottom, 24)
                 }
-                .padding(.horizontal, 24)
-                .frame(minHeight: geometry.size.height, alignment: .top)
+                .padding(.horizontal, 24).frame(minHeight: geometry.size.height, alignment: .top)
             }
         }
     }
@@ -611,64 +570,42 @@ struct ContentView: View {
     private var discoveryCard: some View {
         VStack(spacing: 0) {
             ZStack {
-                Circle().stroke(accent.opacity(0.10), lineWidth: 1).frame(width: 214, height: 214)
-                    .scaleEffect(chat.isScanning ? 1.0 : 0.88)
-                    .opacity(chat.isScanning ? 0.95 : 0.55)
-                    .animation(.easeInOut(duration: 2.2).repeatForever(autoreverses: true), value: chat.isScanning)
-                Circle().stroke(accent.opacity(0.17), lineWidth: 1).frame(width: 158, height: 158)
-                Circle().fill(RadialGradient(colors: [accent.opacity(0.24), accent.opacity(0.035), .clear], center: .center, startRadius: 4, endRadius: 82))
-                    .frame(width: 142, height: 142)
-                Circle().fill(LinearGradient(colors: [Color(red: 0.20, green: 0.34, blue: 0.52), Color(red: 0.08, green: 0.13, blue: 0.21)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .frame(width: 82, height: 82)
-                    .overlay(Image(systemName: "dot.radiowaves.left.and.right").font(.system(size: 29, weight: .light)).foregroundStyle(accent))
-                    .shadow(color: accent.opacity(0.20), radius: 26, y: 8)
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: 220)
-            .padding(.top, 6)
+                ForEach(0..<3, id: \.self) { index in
+                    Circle()
+                        .stroke(accent.opacity(0.11 + Double(index) * 0.035), lineWidth: 1)
+                        .frame(width: CGFloat(142 + index * 58), height: CGFloat(142 + index * 58))
+                        .scaleEffect(chat.isScanning ? 1.04 : 0.94)
+                        .animation(.easeInOut(duration: 2.0 + Double(index) * 0.25).repeatForever(autoreverses: true), value: chat.isScanning)
+                }
+                Circle()
+                    .fill(LinearGradient(colors: [Color(red: 0.19, green: 0.34, blue: 0.53), Color(red: 0.06, green: 0.10, blue: 0.17)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .frame(width: 88, height: 88)
+                    .overlay(Image(systemName: "dot.radiowaves.left.and.right").font(.system(size: 30, weight: .light)).foregroundStyle(accent))
+                    .shadow(color: accent.opacity(0.22), radius: 28, y: 8)
+            }.frame(maxWidth: .infinity).frame(height: 236)
 
-            Text(chat.isScanning ? "Ищем поблизости" : "Ваш круг общения")
-                .font(.system(size: 20, weight: .semibold, design: .rounded))
-                .tracking(-0.4)
-                .padding(.top, 12)
-            Text(chat.isScanning ? "VEIL обнаруживает подтверждённые устройства" : "Включите поиск, чтобы увидеть доступные устройства")
-                .font(.system(size: 11))
-                .foregroundStyle(.white.opacity(0.48))
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 6)
-                .padding(.horizontal, 18)
+            Text(chat.isScanning ? "Ищем поблизости" : "Готовы к соединению")
+                .font(.system(size: 20, weight: .semibold, design: .rounded)).tracking(-0.4).padding(.top, 8)
+            Text(chat.isScanning ? "Показываем только подтверждённые контакты" : "Включите поиск, чтобы обнаружить доверенные устройства")
+                .font(.system(size: 12)).foregroundStyle(.white.opacity(0.48))
+                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 22).padding(.top, 7)
 
             Button {
-                withAnimation(.spring(response: 0.38, dampingFraction: 0.78)) {
+                withAnimation(.spring(response: 0.38, dampingFraction: 0.8)) {
                     chat.isScanning ? chat.stop() : chat.start()
                 }
             } label: {
                 HStack(spacing: 9) {
                     Image(systemName: chat.isScanning ? "pause.fill" : "dot.radiowaves.left.and.right")
-                        .font(.system(size: 13, weight: .semibold))
                     Text(chat.isScanning ? "Остановить поиск" : "Начать поиск")
-                        .font(.system(size: 13, weight: .semibold))
-                }
-                .foregroundStyle(.black)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 15)
-                .background(LinearGradient(colors: [.white, Color(red: 0.78, green: 0.87, blue: 1)], startPoint: .topLeading, endPoint: .bottomTrailing), in: Capsule())
+                }.font(.system(size: 13, weight: .semibold)).foregroundStyle(.black)
+                    .frame(maxWidth: .infinity).padding(.vertical, 15).background(.white, in: Capsule())
             }
-            .buttonStyle(GlassPressStyle())
-            .padding(.horizontal, 22)
-            .padding(.top, 20)
-            .padding(.bottom, 22)
+            .buttonStyle(GlassPressStyle()).padding(.horizontal, 28).padding(.top, 22).padding(.bottom, 26)
         }
         .frame(maxWidth: .infinity)
-        .background(
-            LinearGradient(colors: [Color(red: 0.075, green: 0.105, blue: 0.15), Color(red: 0.045, green: 0.06, blue: 0.085)], startPoint: .topLeading, endPoint: .bottomTrailing),
-            in: RoundedRectangle(cornerRadius: 27, style: .continuous)
-        )
-        .overlay(alignment: .top) {
-            RoundedRectangle(cornerRadius: 27, style: .continuous)
-                .strokeBorder(.white.opacity(0.065), lineWidth: 1)
-        }
+        .background(Color.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 30, style: .continuous))
     }
 
     private var contactsScreen: some View {
