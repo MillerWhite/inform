@@ -189,6 +189,7 @@ extension NearbyChat: MCNearbyServiceAdvertiserDelegate, MCNearbyServiceBrowserD
 
 struct ContentView: View {
     @EnvironmentObject private var chat: NearbyChat
+    @StateObject private var contacts = ContactStore.shared
     @State private var draft = ""
     @State private var showIdentityCard = false
     @State private var showQRScanner = false
@@ -205,7 +206,7 @@ struct ContentView: View {
         .sheet(isPresented: $showQRScanner) {
             QRScannerView { code in
                 showQRScanner = false
-                do { pendingContact = try ContactStore.shared.validatePayload(code) }
+                do { pendingContact = try contacts.validatePayload(code) }
                 catch { scanMessage = error.localizedDescription }
             } onError: { message in
                 scanMessage = message
@@ -219,7 +220,7 @@ struct ContentView: View {
         )) {
             if pendingContact != nil {
                 Button("Добавить контакт") {
-                    if let contact = pendingContact { ContactStore.shared.add(contact) }
+                    if let contact = pendingContact { contacts.add(contact) }
                     pendingContact = nil
                 }
                 Button("Отмена", role: .cancel) { pendingContact = nil }
@@ -228,7 +229,7 @@ struct ContentView: View {
             }
         } message: {
             if let contact = pendingContact {
-                Text("Добавить контакт " + contact.shortID + "? Сверьте полный отпечаток ключа.")
+                Text("Добавить контакт " + contact.shortID + "? Отпечаток: " + contact.fingerprint)
             } else {
                 Text(scanMessage ?? "Неизвестная ошибка.")
             }
@@ -287,10 +288,10 @@ struct ContentView: View {
                     .background(Color(red: 0.84, green: 0.87, blue: 0.92), in: RoundedRectangle(cornerRadius: 14))
                     .foregroundStyle(Color.black)
             }.padding(.horizontal, 30)
-            if !ContactStore.shared.contacts.isEmpty {
+            if !contacts.contacts.isEmpty {
                 VStack(alignment: .leading, spacing: 9) {
                     Text("ВАШИ КОНТАКТЫ").font(.system(size: 10, weight: .bold)).tracking(1.7).foregroundStyle(.gray)
-                    ForEach(ContactStore.shared.contacts) { contact in
+                    ForEach(contacts.contacts) { contact in
                         HStack {
                             Image(systemName: "checkmark.shield.fill").foregroundStyle(.green)
                             VStack(alignment: .leading, spacing: 2) {
@@ -299,7 +300,7 @@ struct ContentView: View {
                                     .font(.system(size: 9, design: .monospaced)).foregroundStyle(.gray)
                             }
                             Spacer()
-                            Button(role: .destructive) { ContactStore.shared.remove(contact) } label: {
+                            Button(role: .destructive) { contacts.remove(contact) } label: {
                                 Image(systemName: "trash").foregroundStyle(.gray)
                             }
                         }.padding(12).background(Color.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 12))
