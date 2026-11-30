@@ -32,6 +32,8 @@ final class NearbyChat: NSObject, ObservableObject {
     @Published var incomingName: String?
     private var pendingInvitation: ((Bool, MCSession?) -> Void)?
     private var peerFingerprints: [MCPeerID: String] = [:]
+    private var pendingChallenges: [MCPeerID: Data] = [:]
+    private var authenticatedPeers = Set<MCPeerID>()
 
     override init() {
         let defaults = UserDefaults.standard
@@ -102,7 +104,13 @@ final class NearbyChat: NSObject, ObservableObject {
         }
     }
 
-    private struct WireMessage: Codable { let text: String; let date: Date }
+    private struct WirePacket: Codable { let type: String; var text: String? = nil; var date: Date? = nil; var challenge: String? = nil; var signature: String? = nil }
+
+    private func sendPacket(_ packet: WirePacket, to peer: MCPeerID) {
+        guard let data = try? JSONEncoder().encode(packet) else { return }
+        do { try session.send(data, toPeers: [peer], with: .reliable) }
+        catch { updateStatus("Ошибка защищённого канала") }
+    }
 
     private func persistMessages() {
         if messages.count > 2000 { messages.removeFirst(messages.count - 2000) }
