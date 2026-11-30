@@ -31,6 +31,7 @@ final class NearbyChat: NSObject, ObservableObject {
     @Published var identity: String
     @Published var incomingName: String?
     private var pendingInvitation: ((Bool, MCSession?) -> Void)?
+    private var peerFingerprints: [MCPeerID: String] = [:]
 
     override init() {
         let defaults = UserDefaults.standard
@@ -45,7 +46,8 @@ final class NearbyChat: NSObject, ObservableObject {
         super.init()
         session = MCSession(peer: peerID, securityIdentity: nil, encryptionPreference: .required)
         session.delegate = self
-        advertiser = MCNearbyServiceAdvertiser(peer: peerID, discoveryInfo: nil, serviceType: service)
+        let publicKey = IdentityVault.shared.publicKeyData.base64EncodedString()
+        advertiser = MCNearbyServiceAdvertiser(peer: peerID, discoveryInfo: ["pk": publicKey], serviceType: service)
         browser = MCNearbyServiceBrowser(peer: peerID, serviceType: service)
         advertiser.delegate = self
         browser.delegate = self
