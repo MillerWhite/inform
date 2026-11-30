@@ -78,7 +78,8 @@ private enum VEILQRCode {
 }
 
 struct IdentityCardView: View {
-    @Environment(\.dismiss) private var dismiss
+    let onClose: () -> Void
+    @State private var qrImage: UIImage?
     private let vault = IdentityVault.shared
 
     var body: some View {
@@ -90,7 +91,7 @@ struct IdentityCardView: View {
                     Text("Покажите этот код собеседнику для обмена публичными ключами")
                         .font(.system(size: 13)).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
-                if let image = VEILQRCode.image(for: vault.payload) {
+                if let image = qrImage {
                     Image(uiImage: image)
                         .interpolation(.none)
                         .resizable()
@@ -99,7 +100,7 @@ struct IdentityCardView: View {
                         .padding(18)
                         .background(.white, in: RoundedRectangle(cornerRadius: 22))
                 } else {
-                    ContentUnavailableView("QR-код недоступен", systemImage: "qrcode")
+                    ProgressView("Создаём QR-код").tint(.white)
                 }
                 VStack(spacing: 8) {
                     Text("ОТПЕЧАТОК КЛЮЧА").font(.system(size: 9, weight: .bold)).tracking(1.7).foregroundStyle(.secondary)
@@ -122,10 +123,13 @@ struct IdentityCardView: View {
             .background(Color(red: 0.035, green: 0.04, blue: 0.055).ignoresSafeArea())
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Готово") { dismiss() }.foregroundStyle(.white)
+                    Button("Готово", action: onClose).foregroundStyle(.white)
                 }
             }
         }
         .preferredColorScheme(.dark)
+        .task {
+            if qrImage == nil { qrImage = VEILQRCode.image(for: vault.payload) }
+        }
     }
 }
