@@ -106,6 +106,15 @@ final class NearbyChat: NSObject, ObservableObject {
         let originalName = url.lastPathComponent
         let safeName = originalName.replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: ":", with: "_")
         do {
+            let values = try url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
+            guard values.isRegularFile == true else {
+                status = "Можно отправлять только отдельные файлы"
+                return
+            }
+            guard (values.fileSize ?? 0) <= 100 * 1024 * 1024 else {
+                status = "Максимальный размер файла — 100 МБ"
+                return
+            }
             let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
                 .appendingPathComponent("VEILAttachments", isDirectory: true)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
