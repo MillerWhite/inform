@@ -534,7 +534,7 @@ struct ContentView: View {
                         Button { activeQRFlow = .scanner } label: {
                             Label("Сканировать QR", systemImage: "qrcode.viewfinder").font(.system(size: 13, weight: .semibold))
                         }.buttonStyle(.plain).foregroundStyle(accent)
-                        Button { showIdentityCard = true } label: {
+                        Button { activeQRFlow = .identity } label: {
                             Label("Мой код", systemImage: "qrcode").font(.system(size: 13, weight: .semibold))
                         }.buttonStyle(.plain).foregroundStyle(.white.opacity(0.78))
                     }.padding(.top, 25)
@@ -631,7 +631,7 @@ struct ContentView: View {
                     Text("Контакты").font(.system(size: 34, weight: .bold, design: .rounded)).tracking(-1)
                     Text("Ваш список доверенных людей").font(.system(size: 14)).foregroundStyle(.white.opacity(0.48))
                 }.padding(.bottom, 8)
-                Button { showQRScanner = true } label: {
+                Button { activeQRFlow = .scanner } label: {
                     Label("Добавить контакт", systemImage: "qrcode.viewfinder")
                         .font(.system(size: 14, weight: .semibold)).foregroundStyle(.black)
                         .frame(maxWidth: .infinity).padding(.vertical, 16)
@@ -678,14 +678,14 @@ struct ContentView: View {
                         Text("Личность этого устройства").font(.system(size: 11)).foregroundStyle(.white.opacity(0.48))
                     }
                     Spacer()
-                    Button { showIdentityCard = true } label: {
+                    Button { activeQRFlow = .identity } label: {
                         Image(systemName: "qrcode").font(.system(size: 18)).foregroundStyle(.white).frame(width: 44, height: 44).background(.white.opacity(0.08), in: Circle())
                     }.buttonStyle(GlassPressStyle())
                 }.padding(.vertical, 8)
                 VStack(spacing: 0) {
-                    settingsRow("Моя QR-карточка", detail: "Открытый ключ и отпечаток", symbol: "qrcode") { showIdentityCard = true }
+                    settingsRow("Моя QR-карточка", detail: "Открытый ключ и отпечаток", symbol: "qrcode") { activeQRFlow = .identity }
                     Divider().overlay(.white.opacity(0.08))
-                    settingsRow("Добавить контакт", detail: "Сканировать QR-код", symbol: "person.badge.plus") { showQRScanner = true }
+                    settingsRow("Добавить контакт", detail: "Сканировать QR-код", symbol: "person.badge.plus") { activeQRFlow = .scanner }
                     Divider().overlay(.white.opacity(0.08))
                     settingsRow("Поиск поблизости", detail: chat.isScanning ? "Включён" : "Остановлен", symbol: "dot.radiowaves.left.and.right") {
                         chat.isScanning ? chat.stop() : chat.start()
@@ -755,7 +755,7 @@ struct ContentView: View {
                 Spacer()
                 Menu {
                     Button("Отключиться", role: .destructive) { chat.disconnect() }
-                    Button("Моя QR-карточка") { showIdentityCard = true }
+                    Button("Моя QR-карточка") { activeQRFlow = .identity }
                 } label: {
                     Image(systemName: "ellipsis").font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(.white).frame(width: 38, height: 38)
