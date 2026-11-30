@@ -10,7 +10,7 @@ targets:
     sources:
       - path: Sources
     info:
-      path: Sources/Info.plist
+      path: Info.plist
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.veil.ios
