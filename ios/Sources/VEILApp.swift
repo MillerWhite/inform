@@ -96,8 +96,8 @@ final class NearbyChat: NSObject, ObservableObject {
     }
 
     func sendFile(_ url: URL) {
-        guard !session.connectedPeers.isEmpty,
-              session.connectedPeers.allSatisfy({ authenticatedPeers.contains($0) }) else {
+        guard let peer = session.connectedPeers.first,
+              authenticatedPeers.contains(peer) else {
             status = "Сначала подключитесь к подтверждённому контакту"
             return
         }
@@ -105,19 +105,29 @@ final class NearbyChat: NSObject, ObservableObject {
         defer { if access { url.stopAccessingSecurityScopedResource() } }
         let originalName = url.lastPathComponent
         let safeName = originalName.replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: ":", with: "_")
-        let resourceName = UUID().uuidString + "__" + safeName
-        for peer in session.connectedPeers {
-            session.sendResource(at: url, withName: resourceName, toPeer: peer) { [weak self] error in
+        do {
+            let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent("VEILAttachments", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let localCopy = directory.appendingPathComponent(UUID().uuidString + "_" + safeName)
+            try FileManager.default.copyItem(at: url, to: localCopy)
+            let resourceName = UUID().uuidString + "__" + safeName
+            status = "Отправляем файл…"
+            session.sendResource(at: localCopy, withName: resourceName, toPeer: peer) { [weak self] error in
                 DispatchQueue.main.async {
                     guard let self else { return }
                     if let error {
                         self.status = "Не удалось отправить файл: " + error.localizedDescription
+                        try? FileManager.default.removeItem(at: localCopy)
                     } else {
-                        self.messages.append(VeilMessage(id: UUID(), sender: "Вы", text: "Файл: " + originalName, date: Date(), isLocal: true, attachmentName: originalName, attachmentLocalURL: url.path))
+                        self.messages.append(VeilMessage(id: UUID(), sender: "Вы", text: "Файл: " + originalName, date: Date(), isLocal: true, attachmentName: originalName, attachmentLocalURL: localCopy.path))
                         self.persistMessages()
+                        self.status = "Файл отправлен"
                     }
                 }
             }
+        } catch {
+            status = "Не удалось подготовить файл: " + error.localizedDescription
         }
     }
 
@@ -271,23 +281,25 @@ extension NearbyChat: MCNearbyServiceAdvertiserDelegate, MCNearbyServiceBrowserD
         }
         let parts = resourceName.components(separatedBy: "__")
         let displayName = parts.count > 1 ? parts.dropFirst().joined(separator: "__") : resourceName
-        do {
-            let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-                .appendingPathComponent("VEILAttachments", isDirectory: true)
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            let destination = directory.appendingPathComponent(UUID().uuidString + "_" + displayName)
-            try FileManager.default.copyItem(at: localURL, to: destination)
-            DispatchQueue.main.async {
-                guard self.authenticatedPeers.contains(peerID) else { return }
+        DispatchQueue.main.async {
+            guard self.authenticatedPeers.contains(peerID) else {
+                self.updateStatus("Файл от неподтверждённого устройства отклонён")
+                return
+            }
+            do {
+                let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                    .appendingPathComponent("VEILAttachments", isDirectory: true)
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                let destination = directory.appendingPathComponent(UUID().uuidString + "_" + displayName)
+                try FileManager.default.copyItem(at: localURL, to: destination)
                 self.messages.append(VeilMessage(id: UUID(), sender: peerID.displayName, text: "Файл: " + displayName, date: Date(), isLocal: false, attachmentName: displayName, attachmentLocalURL: destination.path))
                 self.persistMessages()
                 self.status = "Файл получен"
+            } catch {
+                self.status = "Не удалось сохранить файл: " + error.localizedDescription
             }
-        } catch {
-            updateStatus("Не удалось сохранить файл: " + error.localizedDescription)
         }
-    }
-}
+    }}
 
 struct ContentView: View {
     @EnvironmentObject private var chat: NearbyChat
