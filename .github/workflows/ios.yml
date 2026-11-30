@@ -52,6 +52,21 @@ jobs:
           cd ios
           xcodebuild -project VEIL.xcodeproj -scheme VEIL -sdk iphoneos -destination 'generic/platform=iOS' -configuration Release -derivedDataPath build/DerivedData/iPhone CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
 
+      - name: Verify iPhone full-screen build settings
+        run: |
+          set -e
+          APP_INFO="ios/build/DerivedData/iPhone/Build/Products/Release-iphoneos/VEIL.app/Info.plist"
+          test -f "$APP_INFO"
+          python3 - "$APP_INFO" <<'PY'
+          import plistlib, sys
+          with open(sys.argv[1], "rb") as stream:
+              info = plistlib.load(stream)
+          assert info.get("UIDeviceFamily") == [1], f"Expected iPhone-only UIDeviceFamily [1], got {info.get('UIDeviceFamily')}"
+          assert info.get("UIRequiresFullScreen") is True, "UIRequiresFullScreen is not enabled in the built app"
+          assert info.get("UISupportedInterfaceOrientations") == ["UIInterfaceOrientationPortrait"], f"Unexpected orientations: {info.get('UISupportedInterfaceOrientations')}"
+          print("Verified: iPhone-only, full-screen, portrait")
+          PY
+
       - name: Package one unsigned IPA
         run: |
           set -e
