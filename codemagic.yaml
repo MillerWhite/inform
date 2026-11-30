@@ -12,6 +12,13 @@ workflows:
         - pattern: main
           include: true
           source: true
+      cancel_previous_builds: true
+      cancel_phases:
+        - pending
+    cache:
+      cache_paths:
+        - ~/Library/Developer/Xcode/DerivedData/CompilationCache.noindex
+        - ~/Library/Caches/org.swift.swiftpm
     scripts:
       - name: Install XcodeGen
         script: brew install xcodegen
@@ -34,4 +41,4 @@ workflows:
           cd "$CM_BUILD_DIR/ipa"
           /usr/bin/zip -qry "$CM_BUILD_DIR/VEIL.ipa" Payload
     artifacts:
-      - VEIL.ipa
+      - $CM_BUILD_DIR/VEIL.ipa
