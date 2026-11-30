@@ -118,6 +118,10 @@ final class NearbyChat: NSObject, ObservableObject {
 extension NearbyChat: MCNearbyServiceAdvertiserDelegate, MCNearbyServiceBrowserDelegate, MCSessionDelegate {
     func advertiser(_ advertiser: MCNearbyServiceAdvertiser, didReceiveInvitationFromPeer peerID: MCPeerID, withContext context: Data?, invitationHandler: @escaping (Bool, MCSession?) -> Void) {
         DispatchQueue.main.async {
+            guard self.peerFingerprints[peerID] != nil else {
+                invitationHandler(false, nil)
+                return
+            }
             self.pendingInvitation = invitationHandler
             self.incomingName = peerID.displayName
         }
