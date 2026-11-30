@@ -62,6 +62,8 @@ final class ContactStore: ObservableObject {
         persist()
     }
 
+    func publicKeyData(for fingerprint: String) -> Data? { contacts.first(where: { $0.fingerprint == fingerprint }).flatMap { Data(base64Encoded: $0.publicKey) } }
+
     func trustedFingerprint(for peer: MCPeerID, publicKey: String?) -> String? {
         guard let publicKey, let key = Data(base64Encoded: publicKey), key.count == 32 else { return nil }
         let fingerprint = SHA256.hash(data: key).map { String(format: "%02X", $0) }.joined()
