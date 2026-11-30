@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleDisplayName</key><string>VEIL</string>
+<key>NSLocalNetworkUsageDescription</key><string>VEIL использует локальную сеть и Bluetooth для поиска устройств поблизости и обмена сообщениями без интернета.</string>
+<key>NSBonjourServices</key><array><string>_veil-chat._tcp</string></array>
+<key>UILaunchScreen</key><dict/>
+<key>UIUserInterfaceStyle</key><string>Dark</string>
+</dict></plist>
