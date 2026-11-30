@@ -1,4 +1,5 @@
 import SwiftUI
+import CryptoKit
 import MultipeerConnectivity
 
 @main
