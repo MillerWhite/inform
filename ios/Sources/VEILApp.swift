@@ -29,6 +29,8 @@ final class NearbyChat: NSObject, ObservableObject {
     @Published var isScanning = false
     @Published var status = "Готов к поиску устройств поблизости"
     @Published var identity: String
+    @Published var incomingName: String?
+    private var pendingInvitation: ((Bool, MCSession?) -> Void)?
 
     override init() {
         identity = peerID.displayName
@@ -61,6 +63,12 @@ final class NearbyChat: NSObject, ObservableObject {
         browser.invitePeer(peer, to: session, withContext: nil, timeout: 20)
     }
 
+    func respondToInvitation(_ accept: Bool) {
+        pendingInvitation?(accept, accept ? session : nil)
+        pendingInvitation = nil
+        incomingName = nil
+    }
+
     func disconnect() {
         session.disconnect()
         connectedName = nil
@@ -88,7 +96,10 @@ final class NearbyChat: NSObject, ObservableObject {
 
 extension NearbyChat: MCNearbyServiceAdvertiserDelegate, MCNearbyServiceBrowserDelegate, MCSessionDelegate {
     func advertiser(_ advertiser: MCNearbyServiceAdvertiser, didReceiveInvitationFromPeer peerID: MCPeerID, withContext context: Data?, invitationHandler: @escaping (Bool, MCSession?) -> Void) {
-        invitationHandler(true, session)
+        DispatchQueue.main.async {
+            self.pendingInvitation = invitationHandler
+            self.incomingName = peerID.displayName
+        }
     }
 
     func browser(_ browser: MCNearbyServiceBrowser, foundPeer peerID: MCPeerID, withDiscoveryInfo info: [String : String]?) {
@@ -152,6 +163,15 @@ struct ContentView: View {
         }
         .background(Color(red: 0.035, green: 0.04, blue: 0.055).ignoresSafeArea())
         .onAppear { chat.start() }
+        .alert("Запрос на подключение", isPresented: Binding(
+            get: { chat.incomingName != nil },
+            set: { if !$0 { chat.respondToInvitation(false) } }
+        )) {
+            Button("Принять") { chat.respondToInvitation(true) }
+            Button("Отклонить", role: .cancel) { chat.respondToInvitation(false) }
+        } message: {
+            Text("\\(chat.incomingName ?? "Устройство") хочет подключиться к VEIL.")
+        }
     }
 
     private var header: some View {
