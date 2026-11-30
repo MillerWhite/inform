@@ -344,12 +344,48 @@ struct ContentView: View {
     @State private var showFilePicker = false
     @State private var selectedMedia: PhotosPickerItem?
     @State private var previewURL: URL?
-    var body: some View {
-        VStack(spacing: 0) {
-            header
-            if chat.connectedName == nil { discovery } else { conversation }
+    @State private var selectedTab: MainTab = .nearby
+    @Namespace private var tabAnimation
+
+    private enum MainTab: String, CaseIterable {
+        case nearby = "Рядом"
+        case contacts = "Контакты"
+        case settings = "Профиль"
+        var symbol: String {
+            switch self {
+            case .nearby: return "dot.radiowaves.left.and.right"
+            case .contacts: return "person.2"
+            case .settings: return "person.crop.circle"
+            }
         }
-        .background(Color(red: 0.035, green: 0.04, blue: 0.055).ignoresSafeArea())
+    }
+
+    private let ink = Color(red: 0.035, green: 0.045, blue: 0.065)
+    private let accent = Color(red: 0.40, green: 0.72, blue: 1.0)
+
+    var body: some View {
+        ZStack {
+            background
+            if chat.connectedName != nil {
+                conversation
+                    .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .move(edge: .leading).combined(with: .opacity)))
+            } else {
+                VStack(spacing: 0) {
+                    topBar
+                    Group {
+                        switch selectedTab {
+                        case .nearby: nearbyScreen
+                        case .contacts: contactsScreen
+                        case .settings: profileScreen
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    bottomBar
+                }
+                .transition(.opacity)
+            }
+        }
+        .preferredColorScheme(.dark)
         .onAppear { chat.start() }
         .onChange(of: selectedMedia) { _, item in
             guard let item else { return }
@@ -370,7 +406,6 @@ struct ContentView: View {
                 }
             }
         }
-        .sheet(isPresented: $showIdentityCard) { IdentityCardView() }
         .fileImporter(isPresented: $showFilePicker, allowedContentTypes: [.item], allowsMultipleSelection: false) { result in
             switch result {
             case .success(let urls):
@@ -380,6 +415,7 @@ struct ContentView: View {
             }
         }
         .quickLookPreview($previewURL)
+        .sheet(isPresented: $showIdentityCard) { IdentityCardView().presentationDetents([.large]).presentationDragIndicator(.visible) }
         .sheet(isPresented: $showQRScanner) {
             NavigationStack {
                 QRScannerView { code in
@@ -424,148 +460,492 @@ struct ContentView: View {
                 Text(scanMessage ?? "Неизвестная ошибка.")
             }
         }
+        .animation(.spring(response: 0.42, dampingFraction: 0.86), value: chat.connectedName)
+        .animation(.spring(response: 0.36, dampingFraction: 0.82), value: selectedTab)
     }
 
-    private var header: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("VEIL").font(.system(size: 26, weight: .black, design: .rounded)).tracking(5)
-                Text("PRIVATE BY DESIGN").font(.system(size: 9, weight: .semibold)).tracking(2.4).foregroundStyle(.gray)
-            }
-            Button { showIdentityCard = true } label: {
-                Image(systemName: "qrcode").font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.white).padding(10).background(Color.white.opacity(0.08), in: Circle())
-            }
-            Spacer()
-            Text(chat.identity).font(.system(size: 11, weight: .medium, design: .monospaced)).foregroundStyle(Color.white.opacity(0.65))
-                .padding(.horizontal, 11).padding(.vertical, 8).background(Color.white.opacity(0.06), in: Capsule())
+    private var background: some View {
+        ZStack {
+            ink.ignoresSafeArea()
+            RadialGradient(colors: [accent.opacity(0.13), .clear], center: .topTrailing, startRadius: 8, endRadius: 420)
+                .ignoresSafeArea()
+            LinearGradient(colors: [.white.opacity(0.025), .clear, .black.opacity(0.18)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                .ignoresSafeArea()
         }
-        .padding(.horizontal, 22).padding(.top, 16).padding(.bottom, 18)
-        .overlay(alignment: .bottom) { Rectangle().fill(Color.white.opacity(0.09)).frame(height: 1) }
     }
 
-    private var discovery: some View {
-        VStack(spacing: 22) {
-            Spacer()
+    private var topBar: some View {
+        HStack(spacing: 12) {
             ZStack {
-                Circle().stroke(Color.white.opacity(0.08), lineWidth: 1).frame(width: 174, height: 174)
-                Circle().stroke(Color.white.opacity(0.13), lineWidth: 1).frame(width: 132, height: 132)
-                Image(systemName: "dot.radiowaves.left.and.right").font(.system(size: 43, weight: .light)).foregroundStyle(Color(red: 0.82, green: 0.86, blue: 0.93))
+                RoundedRectangle(cornerRadius: 15, style: .continuous)
+                    .fill(LinearGradient(colors: [accent.opacity(0.95), Color(red: 0.22, green: 0.43, blue: 0.75)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .frame(width: 42, height: 42)
+                Image(systemName: "eye").font(.system(size: 18, weight: .bold)).foregroundStyle(.white)
             }
-            VStack(spacing: 8) {
-                Text("Рядом с вами").font(.system(size: 25, weight: .semibold))
-                Text(chat.status).font(.system(size: 13)).foregroundStyle(.gray).multilineTextAlignment(.center)
-            }
-            Button { showQRScanner = true } label: {
-                Label("Добавить контакт по QR", systemImage: "qrcode.viewfinder")
-                    .font(.system(size: 14, weight: .semibold))
-                    .frame(maxWidth: .infinity).padding(.vertical, 14)
-                    .background(Color.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 14))
-                    .foregroundStyle(.white)
-            }.padding(.horizontal, 30)
-            Button { chat.isScanning ? chat.stop() : chat.start() } label: {
-                Text(chat.isScanning ? "Остановить поиск" : "Искать устройства").font(.system(size: 14, weight: .semibold))
-                    .frame(maxWidth: .infinity).padding(.vertical, 15)
-                    .background(Color(red: 0.84, green: 0.87, blue: 0.92), in: RoundedRectangle(cornerRadius: 14))
-                    .foregroundStyle(Color.black)
-            }.padding(.horizontal, 30)
-            if !contacts.contacts.isEmpty {
-                VStack(alignment: .leading, spacing: 9) {
-                    Text("ВАШИ КОНТАКТЫ").font(.system(size: 10, weight: .bold)).tracking(1.7).foregroundStyle(.gray)
-                    ForEach(contacts.contacts) { contact in
-                        HStack {
-                            Image(systemName: "checkmark.shield.fill").foregroundStyle(.green)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(contact.alias).font(.system(size: 13, weight: .medium))
-                                Text(String(contact.fingerprint.prefix(16)) + "…")
-                                    .font(.system(size: 9, design: .monospaced)).foregroundStyle(.gray)
-                            }
-                            Spacer()
-                            Button(role: .destructive) { contacts.remove(contact) } label: {
-                                Image(systemName: "trash").foregroundStyle(.gray)
-                            }
-                        }.padding(12).background(Color.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 12))
-                    }
-                }.padding(.horizontal, 22)
-            }
-            if !chat.peers.isEmpty {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("НАЙДЕННЫЕ УСТРОЙСТВА").font(.system(size: 10, weight: .bold)).tracking(1.7).foregroundStyle(.gray)
-                    ForEach(chat.peers, id: \.self) { peer in
-                        Button { chat.connect(peer) } label: {
-                            HStack {
-                                Image(systemName: "iphone.gen3").foregroundStyle(.white.opacity(0.7))
-                                Text(peer.displayName).font(.system(size: 14, weight: .medium))
-                                Spacer()
-                                Text("ПОДКЛЮЧИТЬ").font(.system(size: 9, weight: .bold)).tracking(1).foregroundStyle(.white.opacity(0.65))
-                            }.padding(15).background(Color.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 13))
-                        }.buttonStyle(.plain)
-                    }
-                }.padding(.horizontal, 22)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("VEIL").font(.system(size: 20, weight: .black, design: .rounded)).tracking(3.2)
+                HStack(spacing: 5) {
+                    Circle().fill(chat.isScanning ? Color.green : Color.gray).frame(width: 5, height: 5)
+                    Text(chat.isScanning ? "ПОИСК АКТИВЕН" : "ЧАСТНЫЙ МЕССЕНДЖЕР")
+                        .font(.system(size: 8, weight: .bold)).tracking(1.35).foregroundStyle(.white.opacity(0.52))
+                }
             }
             Spacer()
-            Text("Связь поблизости · без интернета · без аккаунта")
-                .font(.system(size: 10)).foregroundStyle(.gray).padding(.bottom, 16)
+            Button { showIdentityCard = true } label: {
+                Image(systemName: "qrcode")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 42, height: 42)
+                    .background(.ultraThinMaterial, in: Circle())
+                    .overlay(Circle().strokeBorder(.white.opacity(0.13), lineWidth: 1))
+            }
+            .buttonStyle(GlassPressStyle())
         }
+        .padding(.horizontal, 20)
+        .padding(.top, 9)
+        .padding(.bottom, 15)
+    }
+
+    private var nearbyScreen: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 22) {
+                VStack(alignment: .leading, spacing: 7) {
+                    Text("Ваше пространство")
+                        .font(.system(size: 29, weight: .bold, design: .rounded))
+                        .tracking(-0.7)
+                    Text("Общайтесь напрямую. Без аккаунтов и серверной истории.")
+                        .font(.system(size: 13)).foregroundStyle(.white.opacity(0.55))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                discoveryCard
+                HStack(spacing: 10) {
+                    actionTile(title: "Сканировать QR", subtitle: "Добавить контакт", symbol: "qrcode.viewfinder") {
+                        showQRScanner = true
+                    }
+                    actionTile(title: "Моя карточка", subtitle: "Поделиться ID", symbol: "person.crop.rectangle") {
+                        showIdentityCard = true
+                    }
+                }
+                if !chat.peers.isEmpty {
+                    sectionHeader("ДОСТУПНЫ РЯДОМ", trailing: "\(chat.peers.count)")
+                    VStack(spacing: 9) {
+                        ForEach(chat.peers, id: \.self) { peer in
+                            Button { chat.connect(peer) } label: {
+                                HStack(spacing: 12) {
+                                    peerAvatar(peer.displayName)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(peer.displayName).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
+                                        Text("Подтверждённый контакт").font(.system(size: 11)).foregroundStyle(.white.opacity(0.48))
+                                    }
+                                    Spacer()
+                                    Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(.white.opacity(0.4))
+                                }
+                                .padding(13)
+                                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 19, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 19, style: .continuous).strokeBorder(.white.opacity(0.08), lineWidth: 1))
+                            }
+                            .buttonStyle(GlassPressStyle())
+                        }
+                    }
+                }
+                if !contacts.contacts.isEmpty {
+                    sectionHeader("ВАШИ КОНТАКТЫ", trailing: "\(contacts.contacts.count)")
+                    VStack(spacing: 9) {
+                        ForEach(contacts.contacts) { contact in
+                            HStack(spacing: 12) {
+                                peerAvatar(contact.alias)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(contact.alias).font(.system(size: 14, weight: .semibold))
+                                    Text(String(contact.fingerprint.prefix(18)) + "…")
+                                        .font(.system(size: 9, design: .monospaced)).foregroundStyle(.white.opacity(0.43))
+                                }
+                                Spacer()
+                                Image(systemName: "checkmark.seal.fill").foregroundStyle(Color.green.opacity(0.85))
+                            }
+                            .padding(13)
+                            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(0.07), lineWidth: 1))
+                        }
+                    }
+                }
+                Text("Связь поблизости зависит от разрешений iOS и радиосреды.")
+                    .font(.system(size: 10)).foregroundStyle(.white.opacity(0.34))
+                    .frame(maxWidth: .infinity).padding(.top, 4)
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 14)
+            .padding(.bottom, 24)
+        }
+    }
+
+    private var discoveryCard: some View {
+        VStack(spacing: 16) {
+            ZStack {
+                Circle().stroke(accent.opacity(0.12), lineWidth: 1).frame(width: 126, height: 126)
+                    .scaleEffect(chat.isScanning ? 1.22 : 0.94).opacity(chat.isScanning ? 0.35 : 0.7)
+                    .animation(chat.isScanning ? .easeInOut(duration: 1.7).repeatForever(autoreverses: true) : .spring(), value: chat.isScanning)
+                Circle().stroke(accent.opacity(0.18), lineWidth: 1).frame(width: 96, height: 96)
+                Circle().fill(LinearGradient(colors: [accent.opacity(0.22), Color.white.opacity(0.045)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .frame(width: 72, height: 72)
+                    .overlay(Circle().strokeBorder(.white.opacity(0.15), lineWidth: 1))
+                    .overlay(Image(systemName: "dot.radiowaves.left.and.right").font(.system(size: 27, weight: .light)).foregroundStyle(accent))
+                    .shadow(color: accent.opacity(0.16), radius: 25, y: 8)
+            }
+            VStack(spacing: 5) {
+                Text(chat.isScanning ? "Ищем устройства" : "Найдите собеседника")
+                    .font(.system(size: 18, weight: .semibold, design: .rounded))
+                Text(chat.status).font(.system(size: 11)).foregroundStyle(.white.opacity(0.5))
+                    .multilineTextAlignment(.center).lineLimit(2)
+            }
+            Button {
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.78)) {
+                    chat.isScanning ? chat.stop() : chat.start()
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: chat.isScanning ? "pause.fill" : "dot.radiowaves.left.and.right")
+                    Text(chat.isScanning ? "Остановить поиск" : "Начать поиск")
+                }
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.black)
+                .frame(maxWidth: .infinity).padding(.vertical, 14)
+                .background(LinearGradient(colors: [Color.white, Color(red: 0.78, green: 0.86, blue: 0.97)], startPoint: .top, endPoint: .bottom), in: Capsule())
+            }
+            .buttonStyle(GlassPressStyle())
+        }
+        .padding(.horizontal, 19).padding(.vertical, 22)
+        .frame(maxWidth: .infinity)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(.white.opacity(0.12), lineWidth: 1))
+        .shadow(color: .black.opacity(0.18), radius: 22, y: 12)
+    }
+
+    private var contactsScreen: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Контакты").font(.system(size: 30, weight: .bold, design: .rounded)).tracking(-0.7)
+                    Text("Только люди, чьи ключи вы подтвердили.")
+                        .font(.system(size: 13)).foregroundStyle(.white.opacity(0.52))
+                }
+                Button { showQRScanner = true } label: {
+                    Label("Добавить по QR-коду", systemImage: "qrcode.viewfinder")
+                        .font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+                        .frame(maxWidth: .infinity).padding(15)
+                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(0.1), lineWidth: 1))
+                }.buttonStyle(GlassPressStyle())
+                if contacts.contacts.isEmpty {
+                    emptyState(symbol: "person.crop.circle.badge.plus", title: "Пока нет контактов", detail: "Отсканируйте QR-код другого устройства, чтобы установить доверенную связь.")
+                } else {
+                    ForEach(contacts.contacts) { contact in
+                        HStack(spacing: 12) {
+                            peerAvatar(contact.alias)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(contact.alias).font(.system(size: 14, weight: .semibold))
+                                Text(contact.fingerprint).font(.system(size: 9, design: .monospaced)).foregroundStyle(.white.opacity(0.43)).lineLimit(1)
+                            }
+                            Spacer(minLength: 4)
+                            Menu {
+                                Button("Удалить контакт", role: .destructive) { contacts.remove(contact) }
+                            } label: {
+                                Image(systemName: "ellipsis").font(.system(size: 15, weight: .bold))
+                                    .foregroundStyle(.white.opacity(0.75)).frame(width: 38, height: 38)
+                                    .background(.white.opacity(0.07), in: Circle())
+                            }
+                        }
+                        .padding(13)
+                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 19, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 19, style: .continuous).strokeBorder(.white.opacity(0.08), lineWidth: 1))
+                    }
+                }
+            }.padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 25)
+        }
+    }
+
+    private var profileScreen: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 18) {
+                VStack(spacing: 10) {
+                    ZStack {
+                        Circle().fill(LinearGradient(colors: [accent.opacity(0.85), Color(red: 0.18, green: 0.35, blue: 0.65)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                        Image(systemName: "eye").font(.system(size: 34, weight: .medium)).foregroundStyle(.white)
+                    }
+                    .frame(width: 88, height: 88)
+                    .overlay(Circle().strokeBorder(.white.opacity(0.3), lineWidth: 1))
+                    .shadow(color: accent.opacity(0.2), radius: 22, y: 8)
+                    Text(chat.identity).font(.system(size: 15, weight: .semibold, design: .monospaced))
+                    Text("Личность хранится на этом iPhone")
+                        .font(.system(size: 11)).foregroundStyle(.white.opacity(0.5))
+                }.padding(.top, 14).padding(.bottom, 5)
+                VStack(spacing: 0) {
+                    settingsRow("Моя QR-карточка", detail: "Открытый ключ и отпечаток", symbol: "qrcode") { showIdentityCard = true }
+                    Divider().overlay(.white.opacity(0.07)).padding(.leading, 54)
+                    settingsRow("Добавить контакт", detail: "Сканировать QR-код", symbol: "person.badge.plus") { showQRScanner = true }
+                    Divider().overlay(.white.opacity(0.07)).padding(.leading, 54)
+                    settingsRow("Поиск поблизости", detail: chat.isScanning ? "Включён" : "Остановлен", symbol: "dot.radiowaves.left.and.right") {
+                        chat.isScanning ? chat.stop() : chat.start()
+                    }
+                }
+                .padding(.horizontal, 14)
+                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(.white.opacity(0.09), lineWidth: 1))
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("КОНФИДЕНЦИАЛЬНОСТЬ").font(.system(size: 9, weight: .bold)).tracking(1.5).foregroundStyle(.white.opacity(0.4))
+                    Text("VEIL не требует номера телефона или электронной почты. Nearby-связь работает только на близком расстоянии. История и вложения хранятся локально.")
+                        .font(.system(size: 11)).foregroundStyle(.white.opacity(0.48)).fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 19, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 19, style: .continuous).strokeBorder(.white.opacity(0.07), lineWidth: 1))
+            }.padding(.horizontal, 20).padding(.bottom, 28)
+        }
+    }
+
+    private var bottomBar: some View {
+        HStack(spacing: 5) {
+            ForEach(MainTab.allCases, id: \.self) { tab in
+                Button {
+                    withAnimation(.spring(response: 0.38, dampingFraction: 0.78)) { selectedTab = tab }
+                } label: {
+                    VStack(spacing: 5) {
+                        Image(systemName: tab.symbol)
+                            .font(.system(size: 17, weight: selectedTab == tab ? .semibold : .regular))
+                            .symbolEffect(.bounce, value: selectedTab == tab)
+                        Text(tab.rawValue).font(.system(size: 9, weight: selectedTab == tab ? .semibold : .medium))
+                    }
+                    .foregroundStyle(selectedTab == tab ? .white : .white.opacity(0.48))
+                    .frame(maxWidth: .infinity).frame(height: 52)
+                    .background {
+                        if selectedTab == tab {
+                            RoundedRectangle(cornerRadius: 17, style: .continuous)
+                                .fill(.white.opacity(0.12))
+                                .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).strokeBorder(.white.opacity(0.12), lineWidth: 1))
+                                .matchedGeometryEffect(id: "selectedTab", in: tabAnimation)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(6)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 23, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 23, style: .continuous).strokeBorder(.white.opacity(0.13), lineWidth: 1))
+        .shadow(color: .black.opacity(0.24), radius: 18, y: 8)
+        .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 8)
     }
 
     private var conversation: some View {
         VStack(spacing: 0) {
-            HStack {
+            HStack(spacing: 11) {
+                Button {
+                    withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { chat.disconnect() }
+                } label: {
+                    Image(systemName: "chevron.left").font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.white).frame(width: 38, height: 38)
+                        .background(.ultraThinMaterial, in: Circle())
+                        .overlay(Circle().strokeBorder(.white.opacity(0.1), lineWidth: 1))
+                }.buttonStyle(GlassPressStyle())
+                peerAvatar(chat.connectedName ?? "VEIL")
+                    .frame(width: 39, height: 39)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(chat.connectedName ?? "VEIL").font(.system(size: 15, weight: .semibold))
-                    Text(chat.status).font(.system(size: 11)).foregroundStyle(chat.status.contains("подтверждена") ? .green.opacity(0.85) : .orange.opacity(0.85))
+                    Text(chat.connectedName ?? "VEIL").font(.system(size: 14, weight: .semibold))
+                    HStack(spacing: 5) {
+                        Circle().fill(chat.status.contains("подтверждена") ? Color.green : Color.orange).frame(width: 5, height: 5)
+                        Text(chat.status).font(.system(size: 9)).foregroundStyle(.white.opacity(0.52)).lineLimit(1)
+                    }
                 }
                 Spacer()
-                Button("Отключить") { chat.disconnect() }.font(.system(size: 11)).foregroundStyle(.gray)
-            }.padding(18)
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(spacing: 12) {
-                        ForEach(chat.messages) { message in
-                            HStack {
-                                if message.isLocal { Spacer(minLength: 48) }
-                                VStack(alignment: message.isLocal ? .trailing : .leading, spacing: 5) {
-                                    if let path = message.attachmentLocalURL, FileManager.default.fileExists(atPath: path) {
-                                        Button {
-                                            previewURL = URL(fileURLWithPath: path)
-                                        } label: {
-                                            Label(message.attachmentName ?? "Вложение", systemImage: "doc.fill")
-                                                .font(.system(size: 13, weight: .medium))
-                                                .foregroundStyle(message.isLocal ? Color.black : Color.white)
-                                        }.buttonStyle(.plain)
-                                    } else {
-                                        Text(message.text).font(.system(size: 14)).foregroundStyle(message.isLocal ? Color.black : Color.white)
-                                    }
-                                    Text(message.date.formatted(date: .omitted, time: .shortened)).font(.system(size: 9)).foregroundStyle(message.isLocal ? Color.black.opacity(0.5) : Color.gray)
-                                }.padding(.horizontal, 14).padding(.vertical, 10)
-                                    .background(message.isLocal ? Color(red: 0.84, green: 0.87, blue: 0.92) : Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 15))
-                                if !message.isLocal { Spacer(minLength: 48) }
-                            }.id(message.id)
-                        }
-                    }.padding(16)
-                }.onChange(of: chat.messages.count) { _, _ in
-                    if let last = chat.messages.last { proxy.scrollTo(last.id, anchor: .bottom) }
+                Menu {
+                    Button("Отключиться", role: .destructive) { chat.disconnect() }
+                    Button("Моя QR-карточка") { showIdentityCard = true }
+                } label: {
+                    Image(systemName: "ellipsis").font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(.white).frame(width: 38, height: 38)
+                        .background(.ultraThinMaterial, in: Circle())
+                        .overlay(Circle().strokeBorder(.white.opacity(0.1), lineWidth: 1))
                 }
             }
-            HStack(spacing: 10) {
+            .padding(.horizontal, 16).padding(.vertical, 10)
+            .background(.ultraThinMaterial)
+            ScrollViewReader { proxy in
+                ScrollView(showsIndicators: false) {
+                    LazyVStack(spacing: 11) {
+                        Text("СООБЩЕНИЯ ЗАЩИЩЕНЫ КАНАЛОМ NEARBY")
+                            .font(.system(size: 8, weight: .bold)).tracking(1.1)
+                            .foregroundStyle(.white.opacity(0.3)).padding(.vertical, 14)
+                        ForEach(chat.messages) { message in
+                            HStack(alignment: .bottom, spacing: 7) {
+                                if message.isLocal { Spacer(minLength: 46) }
+                                VStack(alignment: .leading, spacing: 6) {
+                                    if let path = message.attachmentLocalURL, FileManager.default.fileExists(atPath: path) {
+                                        attachmentContent(path: path, name: message.attachmentName ?? "Вложение")
+                                    } else {
+                                        Text(message.text).font(.system(size: 14)).foregroundStyle(message.isLocal ? ink : .white)
+                                    }
+                                    HStack(spacing: 4) {
+                                        Text(message.date.formatted(date: .omitted, time: .shortened))
+                                        if message.isLocal {
+                                            Image(systemName: "checkmark").font(.system(size: 8, weight: .bold))
+                                        }
+                                    }
+                                    .font(.system(size: 9)).foregroundStyle(message.isLocal ? ink.opacity(0.48) : .white.opacity(0.38))
+                                    .frame(maxWidth: .infinity, alignment: .trailing)
+                                }
+                                .padding(11)
+                                .background {
+                                    if message.isLocal {
+                                        RoundedRectangle(cornerRadius: 19, style: .continuous)
+                                            .fill(LinearGradient(colors: [Color(red: 0.82, green: 0.9, blue: 1), Color(red: 0.68, green: 0.81, blue: 0.98)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                    } else {
+                                        RoundedRectangle(cornerRadius: 19, style: .continuous).fill(.ultraThinMaterial)
+                                    }
+                                }
+                                .overlay(RoundedRectangle(cornerRadius: 19, style: .continuous).strokeBorder(message.isLocal ? .white.opacity(0.32) : .white.opacity(0.1), lineWidth: 1))
+                                if !message.isLocal { Spacer(minLength: 46) }
+                            }
+                            .transition(.asymmetric(insertion: .scale(scale: 0.92, anchor: message.isLocal ? .bottomTrailing : .bottomLeading).combined(with: .opacity), removal: .opacity))
+                            .id(message.id)
+                        }
+                    }.padding(.horizontal, 13).padding(.bottom, 18)
+                }
+                .onChange(of: chat.messages.count) { _, _ in
+                    if let last = chat.messages.last { withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) { proxy.scrollTo(last.id, anchor: .bottom) } }
+                }
+            }
+            HStack(spacing: 8) {
                 PhotosPicker(selection: $selectedMedia, matching: .any(of: [.images, .videos]), photoLibrary: .shared()) {
-                    Image(systemName: "photo").font(.system(size: 16, weight: .semibold))
-                        .frame(width: 42, height: 42).background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12)).foregroundStyle(.white)
-                }
+                    Image(systemName: "photo").font(.system(size: 17, weight: .medium))
+                        .foregroundStyle(.white).frame(width: 42, height: 44)
+                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white.opacity(0.1), lineWidth: 1))
+                }.buttonStyle(GlassPressStyle())
                 Button { showFilePicker = true } label: {
-                    Image(systemName: "paperclip").font(.system(size: 16, weight: .semibold))
-                        .frame(width: 42, height: 42).background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12)).foregroundStyle(.white)
-                }
-                TextField("Сообщение…", text: $draft, axis: .vertical).lineLimit(1...4)
-                    .padding(12).background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 13))
+                    Image(systemName: "paperclip").font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.82)).frame(width: 39, height: 44)
+                }.buttonStyle(GlassPressStyle())
+                TextField("Сообщение", text: $draft, axis: .vertical)
+                    .lineLimit(1...4).font(.system(size: 14))
+                    .padding(.horizontal, 15).padding(.vertical, 12)
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(0.1), lineWidth: 1))
                 Button {
-                    chat.send(draft); draft = ""
+                    let outgoing = draft
+                    draft = ""
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) { chat.send(outgoing) }
                 } label: {
                     Image(systemName: "arrow.up").font(.system(size: 16, weight: .bold))
-                        .frame(width: 42, height: 42).background(Color.white, in: RoundedRectangle(cornerRadius: 12)).foregroundStyle(.black)
-                }
-            }.padding(13)
+                        .foregroundStyle(.black).frame(width: 43, height: 43)
+                        .background(LinearGradient(colors: [.white, Color(red: 0.72, green: 0.84, blue: 1)], startPoint: .top, endPoint: .bottom), in: Circle())
+                        .shadow(color: accent.opacity(0.2), radius: 12, y: 4)
+                }.buttonStyle(GlassPressStyle())
+            }
+            .padding(.horizontal, 11).padding(.top, 9).padding(.bottom, 7)
+            .background(.ultraThinMaterial)
         }
+    }
+
+    @ViewBuilder
+    private func attachmentContent(path: String, name: String) -> some View {
+        let url = URL(fileURLWithPath: path)
+        let ext = url.pathExtension.lowercased()
+        let imageTypes: Set<String> = ["jpg", "jpeg", "png", "heic", "heif", "gif", "webp", "tif", "tiff", "bmp"]
+        let videoTypes: Set<String> = ["mov", "mp4", "m4v", "avi", "mkv"]
+        if imageTypes.contains(ext), let image = UIImage(contentsOfFile: path) {
+            Button { previewURL = url } label: {
+                Image(uiImage: image).resizable().scaledToFit()
+                    .frame(maxWidth: 235, maxHeight: 260)
+                    .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+            }.buttonStyle(.plain)
+            Text(name).font(.system(size: 10, weight: .medium)).foregroundStyle(ink.opacity(0.65)).lineLimit(1)
+        } else if videoTypes.contains(ext) {
+            Button { previewURL = url } label: {
+                HStack(spacing: 11) {
+                    Image(systemName: "play.fill").font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(.white).frame(width: 42, height: 42)
+                        .background(Color.black.opacity(0.22), in: Circle())
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Видеозапись").font(.system(size: 12, weight: .semibold))
+                        Text(name).font(.system(size: 10)).opacity(0.65).lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }.foregroundStyle(messageForeground)
+                    .frame(maxWidth: 225, alignment: .leading).padding(9)
+                    .background(Color.black.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+            }.buttonStyle(.plain)
+        } else {
+            Button { previewURL = url } label: {
+                Label(name, systemImage: "doc.fill").font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(messageForeground).lineLimit(2)
+            }.buttonStyle(.plain)
+        }
+    }
+
+    private var messageForeground: Color { .white }
+
+    private func actionTile(title: String, subtitle: String, symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: symbol).font(.system(size: 17, weight: .medium)).foregroundStyle(accent)
+                    .frame(width: 38, height: 38).background(accent.opacity(0.13), in: RoundedRectangle(cornerRadius: 13))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
+                    Text(subtitle).font(.system(size: 9)).foregroundStyle(.white.opacity(0.45))
+                }
+                Spacer(minLength: 0)
+            }.padding(11).frame(maxWidth: .infinity, alignment: .leading)
+                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 19, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 19, style: .continuous).strokeBorder(.white.opacity(0.09), lineWidth: 1))
+        }.buttonStyle(GlassPressStyle())
+    }
+
+    private func settingsRow(_ title: String, detail: String, symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: symbol).font(.system(size: 15)).foregroundStyle(accent).frame(width: 30)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
+                    Text(detail).font(.system(size: 10)).foregroundStyle(.white.opacity(0.45))
+                }
+                Spacer()
+                Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(.white.opacity(0.3))
+            }.padding(.vertical, 14)
+        }.buttonStyle(GlassPressStyle())
+    }
+
+    private func sectionHeader(_ title: String, trailing: String) -> some View {
+        HStack {
+            Text(title).font(.system(size: 9, weight: .bold)).tracking(1.4).foregroundStyle(.white.opacity(0.48))
+            Spacer()
+            Text(trailing).font(.system(size: 10, weight: .semibold, design: .rounded)).foregroundStyle(.white.opacity(0.42))
+        }
+    }
+
+    private func peerAvatar(_ value: String) -> some View {
+        ZStack {
+            Circle().fill(LinearGradient(colors: [accent.opacity(0.42), Color.white.opacity(0.08)], startPoint: .topLeading, endPoint: .bottomTrailing))
+            Circle().strokeBorder(.white.opacity(0.15), lineWidth: 1)
+            Text(String(value.replacingOccurrences(of: "VEIL-", with: "").prefix(1)))
+                .font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(.white)
+        }.frame(width: 39, height: 39)
+    }
+
+    private func emptyState(symbol: String, title: String, detail: String) -> some View {
+        VStack(spacing: 10) {
+            Image(systemName: symbol).font(.system(size: 32, weight: .light)).foregroundStyle(accent.opacity(0.8)).padding(.bottom, 4)
+            Text(title).font(.system(size: 16, weight: .semibold))
+            Text(detail).font(.system(size: 11)).foregroundStyle(.white.opacity(0.48)).multilineTextAlignment(.center)
+                .frame(maxWidth: 260)
+        }.frame(maxWidth: .infinity).padding(.vertical, 50)
+    }
+}
+
+private struct GlassPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.955 : 1)
+            .opacity(configuration.isPressed ? 0.86 : 1)
+            .animation(.spring(response: 0.25, dampingFraction: 0.62), value: configuration.isPressed)
     }
 }
