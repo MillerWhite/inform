@@ -61,6 +61,12 @@ final class NearbyChat: NSObject, ObservableObject {
         browser.invitePeer(peer, to: session, withContext: nil, timeout: 20)
     }
 
+    func disconnect() {
+        session.disconnect()
+        connectedName = nil
+        status = "Соединение завершено"
+    }
+
     func send(_ text: String) {
         let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty, !session.connectedPeers.isEmpty,
@@ -209,7 +215,7 @@ struct ContentView: View {
                     Text("Зашифрованное соединение Apple").font(.system(size: 11)).foregroundStyle(.green.opacity(0.85))
                 }
                 Spacer()
-                Button("Отключить") { chat.stop(); chat.start() }.font(.system(size: 11)).foregroundStyle(.gray)
+                Button("Отключить") { chat.disconnect() }.font(.system(size: 11)).foregroundStyle(.gray)
             }.padding(18)
             ScrollViewReader { proxy in
                 ScrollView {
