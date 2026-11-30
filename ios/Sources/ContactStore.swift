@@ -23,7 +23,7 @@ final class ContactStore: ObservableObject {
         }
     }
 
-    func importPayload(_ raw: String) throws -> VEILContact {
+    func validatePayload(_ raw: String) throws -> VEILContact {
         guard let data = raw.data(using: .utf8),
               let payload = try? JSONDecoder().decode(VEILIdentityPayload.self, from: data),
               payload.version == 1,
@@ -40,9 +40,13 @@ final class ContactStore: ObservableObject {
             return existing
         }
         let contact = VEILContact(fingerprint: calculated, publicKey: payload.publicKey, alias: payload.identity)
+        return contact
+    }
+
+    func add(_ contact: VEILContact) {
+        guard !contacts.contains(where: { $0.id == contact.id }) else { return }
         contacts.append(contact)
         persist()
-        return contact
     }
 
     func rename(_ contact: VEILContact, to name: String) {
