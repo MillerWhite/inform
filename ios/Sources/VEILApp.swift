@@ -1,5 +1,6 @@
 import SwiftUI
 import QuickLook
+import PhotosUI
 import CryptoKit
 import MultipeerConnectivity
 import UniformTypeIdentifiers
@@ -9,6 +10,26 @@ struct VeilApp: App {
     @StateObject private var chat = NearbyChat()
     var body: some Scene {
         WindowGroup { ContentView().environmentObject(chat).preferredColorScheme(.dark) }
+    }
+}
+
+struct PickedMediaFile: Transferable {
+    let url: URL
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(importedContentType: .item) { received in
+            let source = received.file
+            let values = try source.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
+            guard values.isRegularFile == true, (values.fileSize ?? 0) <= 100 * 1024 * 1024 else {
+                throw NSError(domain: "VEIL.MediaImport", code: 1, userInfo: [NSLocalizedDescriptionKey: "Файл должен быть обычным и не больше 100 МБ"])
+            }
+            let ext = source.pathExtension
+            let destination = FileManager.default.temporaryDirectory
+                .appendingPathComponent(UUID().uuidString)
+                .appendingPathExtension(ext)
+            try FileManager.default.copyItem(at: source, to: destination)
+            return PickedMediaFile(url: destination)
+        }
     }
 }
 
@@ -320,6 +341,7 @@ struct ContentView: View {
     @State private var pendingContact: VEILContact?
     @State private var scanMessage: String?
     @State private var showFilePicker = false
+    @State private var selectedMedia: PhotosPickerItem?
     @State private var previewURL: URL?
     var body: some View {
         VStack(spacing: 0) {
@@ -328,6 +350,25 @@ struct ContentView: View {
         }
         .background(Color(red: 0.035, green: 0.04, blue: 0.055).ignoresSafeArea())
         .onAppear { chat.start() }
+        .onChange(of: selectedMedia) { _, item in
+            guard let item else { return }
+            Task {
+                do {
+                    guard let imported = try await item.loadTransferable(type: PickedMediaFile.self) else {
+                        await MainActor.run { chat.status = "Не удалось импортировать медиа из галереи" }
+                        return
+                    }
+                    chat.sendFile(imported.url)
+                    try? FileManager.default.removeItem(at: imported.url)
+                    await MainActor.run { selectedMedia = nil }
+                } catch {
+                    await MainActor.run {
+                        chat.status = "Ошибка импорта медиа: " + error.localizedDescription
+                        selectedMedia = nil
+                    }
+                }
+            }
+        }
         .sheet(isPresented: $showIdentityCard) { IdentityCardView() }
         .fileImporter(isPresented: $showFilePicker, allowedContentTypes: [.item], allowsMultipleSelection: false) { result in
             switch result {
@@ -507,6 +548,10 @@ struct ContentView: View {
                 }
             }
             HStack(spacing: 10) {
+                PhotosPicker(selection: $selectedMedia, matching: .any(of: [.images, .videos]), photoLibrary: .shared()) {
+                    Image(systemName: "photo").font(.system(size: 16, weight: .semibold))
+                        .frame(width: 42, height: 42).background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12)).foregroundStyle(.white)
+                }
                 Button { showFilePicker = true } label: {
                     Image(systemName: "paperclip").font(.system(size: 16, weight: .semibold))
                         .frame(width: 42, height: 42).background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12)).foregroundStyle(.white)
