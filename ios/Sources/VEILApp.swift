@@ -94,14 +94,14 @@ final class NearbyChat: NSObject, ObservableObject {
     func send(_ text: String) {
         let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty, !session.connectedPeers.isEmpty,
-              let data = try? JSONEncoder().encode(WireMessage(text: value, date: Date())) else { return }
-        do {
-            try session.send(data, toPeers: session.connectedPeers, with: .reliable)
-            messages.append(VeilMessage(id: UUID(), sender: "Вы", text: value, date: Date(), isLocal: true))
-            persistMessages()
-        } catch {
-            status = "Не удалось отправить сообщение"
+              session.connectedPeers.allSatisfy({ authenticatedPeers.contains($0) }) else {
+            status = "Ожидаем подтверждения личности собеседника"
+            return
         }
+        let packet = WirePacket(type: "message", text: value, date: Date())
+        for peer in session.connectedPeers { sendPacket(packet, to: peer) }
+        messages.append(VeilMessage(id: UUID(), sender: "Вы", text: value, date: Date(), isLocal: true))
+        persistMessages()
     }
 
     private struct WirePacket: Codable { let type: String; var text: String? = nil; var date: Date? = nil; var challenge: String? = nil; var signature: String? = nil }
