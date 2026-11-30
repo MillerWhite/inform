@@ -1,6 +1,7 @@
 import SwiftUI
 import CryptoKit
 import MultipeerConnectivity
+import UniformTypeIdentifiers
 
 @main
 struct VeilApp: App {
@@ -16,6 +17,8 @@ struct VeilMessage: Identifiable, Codable {
     let text: String
     let date: Date
     let isLocal: Bool
+    var attachmentName: String? = nil
+    var attachmentLocalURL: String? = nil
 }
 
 final class NearbyChat: NSObject, ObservableObject {
@@ -90,6 +93,32 @@ final class NearbyChat: NSObject, ObservableObject {
         session.disconnect()
         connectedName = nil
         status = "Соединение завершено"
+    }
+
+    func sendFile(_ url: URL) {
+        guard !session.connectedPeers.isEmpty,
+              session.connectedPeers.allSatisfy({ authenticatedPeers.contains($0) }) else {
+            status = "Сначала подключитесь к подтверждённому контакту"
+            return
+        }
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        let originalName = url.lastPathComponent
+        let safeName = originalName.replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: ":", with: "_")
+        let resourceName = UUID().uuidString + "__" + safeName
+        for peer in session.connectedPeers {
+            session.sendResource(at: url, withName: resourceName, toPeer: peer) { [weak self] error in
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    if let error {
+                        self.status = "Не удалось отправить файл: " + error.localizedDescription
+                    } else {
+                        self.messages.append(VeilMessage(id: UUID(), sender: "Вы", text: "Файл: " + originalName, date: Date(), isLocal: true, attachmentName: originalName, attachmentLocalURL: url.path))
+                        self.persistMessages()
+                    }
+                }
+            }
+        }
     }
 
     func send(_ text: String) {
@@ -235,7 +264,29 @@ extension NearbyChat: MCNearbyServiceAdvertiserDelegate, MCNearbyServiceBrowserD
 
     func session(_ session: MCSession, didReceive stream: InputStream, withName streamName: String, fromPeer peerID: MCPeerID) {}
     func session(_ session: MCSession, didStartReceivingResourceWithName resourceName: String, fromPeer peerID: MCPeerID, with progress: Progress) {}
-    func session(_ session: MCSession, didFinishReceivingResourceWithName resourceName: String, fromPeer peerID: MCPeerID, at localURL: URL?, withError error: Error?) {}
+    func session(_ session: MCSession, didFinishReceivingResourceWithName resourceName: String, fromPeer peerID: MCPeerID, at localURL: URL?, withError error: Error?) {
+        guard let localURL, error == nil else {
+            updateStatus("Ошибка получения файла")
+            return
+        }
+        let parts = resourceName.components(separatedBy: "__")
+        let displayName = parts.count > 1 ? parts.dropFirst().joined(separator: "__") : resourceName
+        do {
+            let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent("VEILAttachments", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let destination = directory.appendingPathComponent(UUID().uuidString + "_" + displayName)
+            try FileManager.default.copyItem(at: localURL, to: destination)
+            DispatchQueue.main.async {
+                guard self.authenticatedPeers.contains(peerID) else { return }
+                self.messages.append(VeilMessage(id: UUID(), sender: peerID.displayName, text: "Файл: " + displayName, date: Date(), isLocal: false, attachmentName: displayName, attachmentLocalURL: destination.path))
+                self.persistMessages()
+                self.status = "Файл получен"
+            }
+        } catch {
+            updateStatus("Не удалось сохранить файл: " + error.localizedDescription)
+        }
+    }
 }
 
 struct ContentView: View {
@@ -246,6 +297,8 @@ struct ContentView: View {
     @State private var showQRScanner = false
     @State private var pendingContact: VEILContact?
     @State private var scanMessage: String?
+    @State private var showFilePicker = false
+    @State private var previewURL: URL?
     var body: some View {
         VStack(spacing: 0) {
             header
@@ -254,6 +307,15 @@ struct ContentView: View {
         .background(Color(red: 0.035, green: 0.04, blue: 0.055).ignoresSafeArea())
         .onAppear { chat.start() }
         .sheet(isPresented: $showIdentityCard) { IdentityCardView() }
+        .fileImporter(isPresented: $showFilePicker, allowedContentTypes: [.item], allowsMultipleSelection: false) { result in
+            switch result {
+            case .success(let urls):
+                if let url = urls.first { chat.sendFile(url) }
+            case .failure(let error):
+                chat.status = "Не удалось выбрать файл: " + error.localizedDescription
+            }
+        }
+        .quickLookPreview($previewURL)
         .sheet(isPresented: $showQRScanner) {
             NavigationStack {
                 QRScannerView { code in
@@ -400,7 +462,17 @@ struct ContentView: View {
                             HStack {
                                 if message.isLocal { Spacer(minLength: 48) }
                                 VStack(alignment: message.isLocal ? .trailing : .leading, spacing: 5) {
-                                    Text(message.text).font(.system(size: 14)).foregroundStyle(message.isLocal ? Color.black : Color.white)
+                                    if let path = message.attachmentLocalURL, FileManager.default.fileExists(atPath: path) {
+                                        Button {
+                                            previewURL = URL(fileURLWithPath: path)
+                                        } label: {
+                                            Label(message.attachmentName ?? "Вложение", systemImage: "doc.fill")
+                                                .font(.system(size: 13, weight: .medium))
+                                                .foregroundStyle(message.isLocal ? Color.black : Color.white)
+                                        }.buttonStyle(.plain)
+                                    } else {
+                                        Text(message.text).font(.system(size: 14)).foregroundStyle(message.isLocal ? Color.black : Color.white)
+                                    }
                                     Text(message.date.formatted(date: .omitted, time: .shortened)).font(.system(size: 9)).foregroundStyle(message.isLocal ? Color.black.opacity(0.5) : Color.gray)
                                 }.padding(.horizontal, 14).padding(.vertical, 10)
                                     .background(message.isLocal ? Color(red: 0.84, green: 0.87, blue: 0.92) : Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 15))
@@ -413,6 +485,10 @@ struct ContentView: View {
                 }
             }
             HStack(spacing: 10) {
+                Button { showFilePicker = true } label: {
+                    Image(systemName: "paperclip").font(.system(size: 16, weight: .semibold))
+                        .frame(width: 42, height: 42).background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12)).foregroundStyle(.white)
+                }
                 TextField("Сообщение…", text: $draft, axis: .vertical).lineLimit(1...4)
                     .padding(12).background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 13))
                 Button {
