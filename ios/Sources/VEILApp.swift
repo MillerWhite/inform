@@ -1,6 +1,7 @@
 import SwiftUI
 import QuickLook
 import PhotosUI
+import CoreTransferable
 import CryptoKit
 import MultipeerConnectivity
 import UniformTypeIdentifiers
