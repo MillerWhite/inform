@@ -32,7 +32,6 @@ workflows:
           mkdir -p "$CM_BUILD_DIR/ipa/Payload"
           ditto "$APP_PATH" "$CM_BUILD_DIR/ipa/Payload/VEIL.app"
           cd "$CM_BUILD_DIR/ipa"
-          /usr/bin/zip -qry "$CM_BUILD_DIR/VEIL-unsigned.ipa" Payload
+          /usr/bin/zip -qry "$CM_BUILD_DIR/VEIL.ipa" Payload
     artifacts:
-      - VEIL-unsigned.ipa
-      - ios/build/Build/Products/Release-iphoneos/VEIL.app
+      - VEIL.ipa
