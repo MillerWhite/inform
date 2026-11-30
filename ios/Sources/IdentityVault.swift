@@ -63,16 +63,17 @@ final class IdentityVault {
 }
 
 private enum VEILQRCode {
+    private static let context = CIContext(options: [.useSoftwareRenderer: false])
+
     static func image(for value: String) -> UIImage? {
-        guard !value.isEmpty else { return nil }
+        guard !value.isEmpty, let data = value.data(using: .utf8) else { return nil }
         let filter = CIFilter.qrCodeGenerator()
-        filter.message = Data(value.utf8)
-        filter.correctionLevel = "M"
+        filter.message = data
+        filter.correctionLevel = "Q"
         guard let output = filter.outputImage else { return nil }
-        let scaled = output.transformed(by: CGAffineTransform(scaleX: 8, y: 8))
-        let context = CIContext()
+        let scaled = output.transformed(by: CGAffineTransform(scaleX: 10, y: 10))
         guard let cgImage = context.createCGImage(scaled, from: scaled.extent) else { return nil }
-        return UIImage(cgImage: cgImage)
+        return UIImage(cgImage: cgImage, scale: UIScreen.main.scale, orientation: .up)
     }
 }
 
