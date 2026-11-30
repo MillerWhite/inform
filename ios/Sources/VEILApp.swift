@@ -562,7 +562,7 @@ struct ContentView: View {
                         sectionHeader("ЛЮДИ РЯДОМ", trailing: "\(chat.peers.count)")
                             .padding(.top, 28)
                         VStack(spacing: 2) {
-                            ForEach(chat.peers, id: \\.self) { peer in
+                            ForEach(chat.peers, id: \.self) { peer in
                                 Button { chat.connect(peer) } label: {
                                     HStack(spacing: 12) {
                                         peerAvatar(peer.displayName)
@@ -749,7 +749,7 @@ struct ContentView: View {
 
     private var bottomBar: some View {
         HStack(spacing: 4) {
-            ForEach(MainTab.allCases, id: \\.self) { tab in
+            ForEach(MainTab.allCases, id: \.self) { tab in
                 Button {
                     withAnimation(.spring(response: 0.34, dampingFraction: 0.78)) { selectedTab = tab }
                 } label: {
