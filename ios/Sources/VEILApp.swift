@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import QuickLook
 import PhotosUI
 import CoreTransferable
@@ -780,7 +781,7 @@ struct ContentView: View {
                                 if message.isLocal { Spacer(minLength: 46) }
                                 VStack(alignment: .leading, spacing: 6) {
                                     if let path = message.attachmentLocalURL, FileManager.default.fileExists(atPath: path) {
-                                        attachmentContent(path: path, name: message.attachmentName ?? "Вложение")
+                                        attachmentContent(path: path, name: message.attachmentName ?? "Вложение", isLocal: message.isLocal)
                                     } else {
                                         Text(message.text).font(.system(size: 14)).foregroundStyle(message.isLocal ? ink : .white)
                                     }
@@ -847,7 +848,7 @@ struct ContentView: View {
     }
 
     @ViewBuilder
-    private func attachmentContent(path: String, name: String) -> some View {
+    private func attachmentContent(path: String, name: String, isLocal: Bool) -> some View {
         let url = URL(fileURLWithPath: path)
         let ext = url.pathExtension.lowercased()
         let imageTypes: Set<String> = ["jpg", "jpeg", "png", "heic", "heif", "gif", "webp", "tif", "tiff", "bmp"]
@@ -870,7 +871,7 @@ struct ContentView: View {
                         Text(name).font(.system(size: 10)).opacity(0.65).lineLimit(1)
                     }
                     Spacer(minLength: 0)
-                }.foregroundStyle(messageForeground)
+                }.foregroundStyle(isLocal ? ink : .white)
                     .frame(maxWidth: 225, alignment: .leading).padding(9)
                     .background(Color.black.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
             }.buttonStyle(.plain)
@@ -882,7 +883,6 @@ struct ContentView: View {
         }
     }
 
-    private var messageForeground: Color { .white }
 
     private func actionTile(title: String, subtitle: String, symbol: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
