@@ -17,11 +17,11 @@ workflows:
         - pending
     cache:
       cache_paths:
-        - ~/Library/Developer/Xcode/DerivedData/CompilationCache.noindex
+        - $CM_BUILD_DIR/ios/build
         - ~/Library/Caches/org.swift.swiftpm
     scripts:
       - name: Install XcodeGen
-        script: brew install xcodegen
+        script: brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
       - name: Generate Xcode project
         script: |
           cd ios
