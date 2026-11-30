@@ -100,15 +100,60 @@ struct QRScannerView: UIViewControllerRepresentable {
         return controller
     }
 
-    func updateUIViewController(_ uiViewController: QRScannerController, context: Context) {}
+    func updateUIViewController(_ uiViewController: QRScannerController, context: Context) {
+        uiViewController.onCode = onCode
+        uiViewController.onError = onError
+    }
+
+    static func dismantleUIViewController(_ uiViewController: QRScannerController, coordinator: ()) {
+        uiViewController.stop()
+    }
+}
+
+struct QRScannerScreen: View {
+    let onCode: (String) -> Void
+    let onError: (String) -> Void
+    let onClose: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                Color.black.ignoresSafeArea()
+                QRScannerView(onCode: onCode, onError: onError)
+                    .ignoresSafeArea()
+                VStack {
+                    Spacer()
+                    Text("Наведите камеру на QR-код VEIL")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 11)
+                        .background(.black.opacity(0.65), in: Capsule())
+                        .padding(.bottom, 30)
+                }
+            }
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Закрыть", action: onClose).foregroundStyle(.white)
+                }
+            }
+            .toolbarBackground(.hidden, for: .navigationBar)
+        }
+        .background(Color.black.ignoresSafeArea())
+        .preferredColorScheme(.dark)
+    }
 }
 
 final class QRScannerController: UIViewController, AVCaptureMetadataOutputObjectsDelegate {
     var onCode: ((String) -> Void)?
     var onError: ((String) -> Void)?
+
     private let session = AVCaptureSession()
+    private let sessionQueue = DispatchQueue(label: "app.veil.qr-camera-session")
     private var previewLayer: AVCaptureVideoPreviewLayer?
+    private var didConfigure = false
     private var didScan = false
+    private var isStopping = false
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -121,46 +166,82 @@ final class QRScannerController: UIViewController, AVCaptureMetadataOutputObject
         previewLayer?.frame = view.bounds
     }
 
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        stop()
+    }
+
+    func stop() {
+        sessionQueue.async { [weak self] in
+            guard let self else { return }
+            self.isStopping = true
+            if self.session.isRunning { self.session.stopRunning() }
+        }
+    }
+
+    private func reportError(_ message: String) {
+        DispatchQueue.main.async { [weak self] in self?.onError?(message) }
+    }
+
     private func configureCamera() {
         switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .authorized:
             setupSession()
         case .notDetermined:
             AVCaptureDevice.requestAccess(for: .video) { [weak self] granted in
-                DispatchQueue.main.async {
-                    if granted { self?.setupSession() }
-                    else { self?.onError?("Нет доступа к камере. Разрешите его в настройках iPhone.") }
-                }
+                guard let self else { return }
+                if granted { self.setupSession() }
+                else { self.reportError("Нет доступа к камере. Разрешите его в настройках iPhone.") }
             }
-        default:
-            onError?("Нет доступа к камере. Разрешите его в настройках iPhone.")
+        case .denied, .restricted:
+            reportError("Нет доступа к камере. Разрешите его в настройках iPhone.")
+        @unknown default:
+            reportError("Не удалось определить доступ к камере.")
         }
     }
 
     private func setupSession() {
-        guard let camera = AVCaptureDevice.default(for: .video),
-              let input = try? AVCaptureDeviceInput(device: camera),
-              session.canAddInput(input) else {
-            onError?("Не удалось запустить камеру.")
-            return
+        sessionQueue.async { [weak self] in
+            guard let self, !self.didConfigure, !self.isStopping else { return }
+            self.session.beginConfiguration()
+            self.session.sessionPreset = .high
+
+            guard let camera = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back),
+                  let input = try? AVCaptureDeviceInput(device: camera),
+                  self.session.canAddInput(input) else {
+                self.session.commitConfiguration()
+                self.reportError("Не удалось открыть основную камеру iPhone.")
+                return
+            }
+            self.session.addInput(input)
+
+            let output = AVCaptureMetadataOutput()
+            guard self.session.canAddOutput(output) else {
+                self.session.commitConfiguration()
+                self.reportError("Камера не поддерживает сканирование QR.")
+                return
+            }
+            self.session.addOutput(output)
+            output.setMetadataObjectsDelegate(self, queue: .main)
+            guard output.availableMetadataObjectTypes.contains(.qr) else {
+                self.session.commitConfiguration()
+                self.reportError("Сканирование QR недоступно на этой камере.")
+                return
+            }
+            output.metadataObjectTypes = [.qr]
+            self.session.commitConfiguration()
+            self.didConfigure = true
+
+            let layer = AVCaptureVideoPreviewLayer(session: self.session)
+            layer.videoGravity = .resizeAspectFill
+            DispatchQueue.main.async { [weak self] in
+                guard let self, !self.isStopping else { return }
+                layer.frame = self.view.bounds
+                self.view.layer.insertSublayer(layer, at: 0)
+                self.previewLayer = layer
+            }
+            if !self.isStopping { self.session.startRunning() }
         }
-        session.beginConfiguration()
-        session.addInput(input)
-        let output = AVCaptureMetadataOutput()
-        guard session.canAddOutput(output) else {
-            session.commitConfiguration()
-            onError?("Сканер QR недоступен.")
-            return
-        }
-        session.addOutput(output)
-        output.setMetadataObjectsDelegate(self, queue: .main)
-        output.metadataObjectTypes = [.qr]
-        session.commitConfiguration()
-        let layer = AVCaptureVideoPreviewLayer(session: session)
-        layer.videoGravity = .resizeAspectFill
-        view.layer.addSublayer(layer)
-        previewLayer = layer
-        DispatchQueue.global(qos: .userInitiated).async { self.session.startRunning() }
     }
 
     func metadataOutput(_ output: AVCaptureMetadataOutput, didOutput metadataObjects: [AVMetadataObject], from connection: AVCaptureConnection) {
@@ -168,11 +249,10 @@ final class QRScannerController: UIViewController, AVCaptureMetadataOutputObject
               let object = metadataObjects.first as? AVMetadataMachineReadableCodeObject,
               let value = object.stringValue else { return }
         didScan = true
-        session.stopRunning()
+        sessionQueue.async { [weak self] in
+            guard let self else { return }
+            if self.session.isRunning { self.session.stopRunning() }
+        }
         onCode?(value)
-    }
-
-    deinit {
-        if session.isRunning { session.stopRunning() }
     }
 }
