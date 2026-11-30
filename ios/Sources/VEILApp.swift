@@ -339,9 +339,7 @@ struct ContentView: View {
     @StateObject private var contacts = ContactStore.shared
     @State private var draft = ""
     @State private var activeQRFlow: QRFlow?
-    @State private var scannedQRPayload: String?
-    @State private var scannerError: String?
-
+    
     private enum QRFlow: String, Identifiable {
         case identity
         case scanner
@@ -372,6 +370,7 @@ struct ContentView: View {
     private let accent = Color(red: 0.40, green: 0.72, blue: 1.0)
 
     var body: some View {
+        GeometryReader { screen in
         ZStack {
             background
             if let flow = activeQRFlow {
@@ -400,6 +399,8 @@ struct ContentView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color.black.ignoresSafeArea())
+                .safeAreaPadding(.top)
+                .safeAreaPadding(.bottom)
                 .transition(.opacity)
             } else if chat.connectedName != nil {
                 conversation
@@ -418,11 +419,14 @@ struct ContentView: View {
                     bottomBar
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .safeAreaPadding(.top)
+                .safeAreaPadding(.bottom)
                 .transition(.opacity)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(width: screen.size.width, height: screen.size.height)
         .background(ink.ignoresSafeArea())
+        }
         .ignoresSafeArea(.container, edges: .all)
         .preferredColorScheme(.dark)
         .onAppear { chat.start() }
