@@ -270,12 +270,38 @@ struct ContentView: View {
                 Text("Рядом с вами").font(.system(size: 25, weight: .semibold))
                 Text(chat.status).font(.system(size: 13)).foregroundStyle(.gray).multilineTextAlignment(.center)
             }
+            Button { showQRScanner = true } label: {
+                Label("Добавить контакт по QR", systemImage: "qrcode.viewfinder")
+                    .font(.system(size: 14, weight: .semibold))
+                    .frame(maxWidth: .infinity).padding(.vertical, 14)
+                    .background(Color.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 14))
+                    .foregroundStyle(.white)
+            }.padding(.horizontal, 30)
             Button { chat.isScanning ? chat.stop() : chat.start() } label: {
                 Text(chat.isScanning ? "Остановить поиск" : "Искать устройства").font(.system(size: 14, weight: .semibold))
                     .frame(maxWidth: .infinity).padding(.vertical, 15)
                     .background(Color(red: 0.84, green: 0.87, blue: 0.92), in: RoundedRectangle(cornerRadius: 14))
                     .foregroundStyle(Color.black)
             }.padding(.horizontal, 30)
+            if !ContactStore.shared.contacts.isEmpty {
+                VStack(alignment: .leading, spacing: 9) {
+                    Text("ВАШИ КОНТАКТЫ").font(.system(size: 10, weight: .bold)).tracking(1.7).foregroundStyle(.gray)
+                    ForEach(ContactStore.shared.contacts) { contact in
+                        HStack {
+                            Image(systemName: "checkmark.shield.fill").foregroundStyle(.green)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(contact.alias).font(.system(size: 13, weight: .medium))
+                                Text(String(contact.fingerprint.prefix(16)) + "…")
+                                    .font(.system(size: 9, design: .monospaced)).foregroundStyle(.gray)
+                            }
+                            Spacer()
+                            Button(role: .destructive) { ContactStore.shared.remove(contact) } label: {
+                                Image(systemName: "trash").foregroundStyle(.gray)
+                            }
+                        }.padding(12).background(Color.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 12))
+                    }
+                }.padding(.horizontal, 22)
+            }
             if !chat.peers.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("НАЙДЕННЫЕ УСТРОЙСТВА").font(.system(size: 10, weight: .bold)).tracking(1.7).foregroundStyle(.gray)
