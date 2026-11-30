@@ -24,3 +24,7 @@ jobs:
         run: |
           cd ios
           xcodebuild -project VEIL.xcodeproj -scheme VEIL -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=NO
+      - name: Compile physical iPhone target
+        run: |
+          cd ios
+          xcodebuild -project VEIL.xcodeproj -scheme VEIL -sdk iphoneos -destination 'generic/platform=iOS' -configuration Release CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
