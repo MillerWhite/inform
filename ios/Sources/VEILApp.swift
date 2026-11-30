@@ -1,0 +1,245 @@
+import SwiftUI
+import MultipeerConnectivity
+
+@main
+struct VeilApp: App {
+    @StateObject private var chat = NearbyChat()
+    var body: some Scene {
+        WindowGroup { ContentView().environmentObject(chat).preferredColorScheme(.dark) }
+    }
+}
+
+struct VeilMessage: Identifiable, Codable {
+    let id: UUID
+    let sender: String
+    let text: String
+    let date: Date
+    let isLocal: Bool
+}
+
+final class NearbyChat: NSObject, ObservableObject {
+    private let service = "veil-chat"
+    private let peerID = MCPeerID(displayName: "VEIL-" + String(UUID().uuidString.prefix(6)))
+    private var session: MCSession!
+    private var advertiser: MCNearbyServiceAdvertiser!
+    private var browser: MCNearbyServiceBrowser!
+    @Published var peers: [MCPeerID] = []
+    @Published var messages: [VeilMessage] = []
+    @Published var connectedName: String?
+    @Published var isScanning = false
+    @Published var status = "Готов к поиску устройств поблизости"
+    @Published var identity: String
+
+    override init() {
+        identity = peerID.displayName
+        super.init()
+        session = MCSession(peer: peerID, securityIdentity: nil, encryptionPreference: .required)
+        session.delegate = self
+        advertiser = MCNearbyServiceAdvertiser(peer: peerID, discoveryInfo: nil, serviceType: service)
+        browser = MCNearbyServiceBrowser(peer: peerID, serviceType: service)
+        advertiser.delegate = self
+        browser.delegate = self
+    }
+
+    func start() {
+        guard !isScanning else { return }
+        isScanning = true
+        status = "Ищем VEIL поблизости…"
+        advertiser.startAdvertisingPeer()
+        browser.startBrowsingForPeers()
+    }
+
+    func stop() {
+        isScanning = false
+        advertiser.stopAdvertisingPeer()
+        browser.stopBrowsingForPeers()
+        status = "Поиск остановлен"
+    }
+
+    func connect(_ peer: MCPeerID) {
+        status = "Подключаемся к \(peer.displayName)…"
+        browser.invitePeer(peer, to: session, withContext: nil, timeout: 20)
+    }
+
+    func send(_ text: String) {
+        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty, !session.connectedPeers.isEmpty,
+              let data = try? JSONEncoder().encode(WireMessage(text: value, date: Date())) else { return }
+        do {
+            try session.send(data, toPeers: session.connectedPeers, with: .reliable)
+            messages.append(VeilMessage(id: UUID(), sender: "Вы", text: value, date: Date(), isLocal: true))
+        } catch {
+            status = "Не удалось отправить сообщение"
+        }
+    }
+
+    private struct WireMessage: Codable { let text: String; let date: Date }
+
+    private func updateStatus(_ value: String) {
+        DispatchQueue.main.async { self.status = value }
+    }
+}
+
+extension NearbyChat: MCNearbyServiceAdvertiserDelegate, MCNearbyServiceBrowserDelegate, MCSessionDelegate {
+    func advertiser(_ advertiser: MCNearbyServiceAdvertiser, didReceiveInvitationFromPeer peerID: MCPeerID, withContext context: Data?, invitationHandler: @escaping (Bool, MCSession?) -> Void) {
+        invitationHandler(true, session)
+    }
+
+    func browser(_ browser: MCNearbyServiceBrowser, foundPeer peerID: MCPeerID, withDiscoveryInfo info: [String : String]?) {
+        DispatchQueue.main.async {
+            if !self.peers.contains(peerID) && !self.session.connectedPeers.contains(peerID) {
+                self.peers.append(peerID)
+                self.peers.sort { $0.displayName < $1.displayName }
+            }
+        }
+    }
+
+    func browser(_ browser: MCNearbyServiceBrowser, lostPeer peerID: MCPeerID) {
+        DispatchQueue.main.async { self.peers.removeAll { $0 == peerID } }
+    }
+
+    func browser(_ browser: MCNearbyServiceBrowser, didNotStartBrowsingForPeers error: Error) {
+        updateStatus("Поиск недоступен: \(error.localizedDescription)")
+    }
+
+    func advertiser(_ advertiser: MCNearbyServiceAdvertiser, didNotStartAdvertisingPeer error: Error) {
+        updateStatus("Обнаружение недоступно: \(error.localizedDescription)")
+    }
+
+    func session(_ session: MCSession, peer peerID: MCPeerID, didChange state: MCSessionState) {
+        DispatchQueue.main.async {
+            switch state {
+            case .connected:
+                self.connectedName = peerID.displayName
+                self.status = "Защищённое соединение с \(peerID.displayName)"
+                self.peers.removeAll { $0 == peerID }
+            case .connecting:
+                self.status = "Устанавливаем соединение…"
+            case .notConnected:
+                self.connectedName = nil
+                self.status = "Устройство отключено"
+            @unknown default: self.status = "Состояние соединения изменилось"
+            }
+        }
+    }
+
+    func session(_ session: MCSession, didReceive data: Data, fromPeer peerID: MCPeerID) {
+        guard let incoming = try? JSONDecoder().decode(WireMessage.self, from: data) else { return }
+        DispatchQueue.main.async {
+            self.messages.append(VeilMessage(id: UUID(), sender: peerID.displayName, text: incoming.text, date: incoming.date, isLocal: false))
+        }
+    }
+
+    func session(_ session: MCSession, didReceive stream: InputStream, withName streamName: String, fromPeer peerID: MCPeerID) {}
+    func session(_ session: MCSession, didStartReceivingResourceWithName resourceName: String, fromPeer peerID: MCPeerID, with progress: Progress) {}
+    func session(_ session: MCSession, didFinishReceivingResourceWithName resourceName: String, fromPeer peerID: MCPeerID, at localURL: URL?, withError error: Error?) {}
+}
+
+struct ContentView: View {
+    @EnvironmentObject private var chat: NearbyChat
+    @State private var draft = ""
+    @State private var showPeers = false
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            if chat.connectedName == nil { discovery } else { conversation }
+        }
+        .background(Color(red: 0.035, green: 0.04, blue: 0.055).ignoresSafeArea())
+        .onAppear { chat.start() }
+    }
+
+    private var header: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("VEIL").font(.system(size: 26, weight: .black, design: .rounded)).tracking(5)
+                Text("PRIVATE BY DESIGN").font(.system(size: 9, weight: .semibold)).tracking(2.4).foregroundStyle(.gray)
+            }
+            Spacer()
+            Text(chat.identity).font(.system(size: 11, weight: .medium, design: .monospaced)).foregroundStyle(Color.white.opacity(0.65))
+                .padding(.horizontal, 11).padding(.vertical, 8).background(Color.white.opacity(0.06), in: Capsule())
+        }
+        .padding(.horizontal, 22).padding(.top, 16).padding(.bottom, 18)
+        .overlay(alignment: .bottom) { Rectangle().fill(Color.white.opacity(0.09)).frame(height: 1) }
+    }
+
+    private var discovery: some View {
+        VStack(spacing: 22) {
+            Spacer()
+            ZStack {
+                Circle().stroke(Color.white.opacity(0.08), lineWidth: 1).frame(width: 174, height: 174)
+                Circle().stroke(Color.white.opacity(0.13), lineWidth: 1).frame(width: 132, height: 132)
+                Image(systemName: "dot.radiowaves.left.and.right").font(.system(size: 43, weight: .light)).foregroundStyle(Color(red: 0.82, green: 0.86, blue: 0.93))
+            }
+            VStack(spacing: 8) {
+                Text("Рядом с вами").font(.system(size: 25, weight: .semibold))
+                Text(chat.status).font(.system(size: 13)).foregroundStyle(.gray).multilineTextAlignment(.center)
+            }
+            Button { chat.isScanning ? chat.stop() : chat.start() } label: {
+                Text(chat.isScanning ? "Остановить поиск" : "Искать устройства").font(.system(size: 14, weight: .semibold))
+                    .frame(maxWidth: .infinity).padding(.vertical, 15)
+                    .background(Color(red: 0.84, green: 0.87, blue: 0.92), in: RoundedRectangle(cornerRadius: 14))
+                    .foregroundStyle(Color.black)
+            }.padding(.horizontal, 30)
+            if !chat.peers.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("НАЙДЕННЫЕ УСТРОЙСТВА").font(.system(size: 10, weight: .bold)).tracking(1.7).foregroundStyle(.gray)
+                    ForEach(chat.peers, id: \.self) { peer in
+                        Button { chat.connect(peer) } label: {
+                            HStack {
+                                Image(systemName: "iphone.gen3").foregroundStyle(.white.opacity(0.7))
+                                Text(peer.displayName).font(.system(size: 14, weight: .medium))
+                                Spacer()
+                                Text("ПОДКЛЮЧИТЬ").font(.system(size: 9, weight: .bold)).tracking(1).foregroundStyle(.white.opacity(0.65))
+                            }.padding(15).background(Color.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 13))
+                        }.buttonStyle(.plain)
+                    }
+                }.padding(.horizontal, 22)
+            }
+            Spacer()
+            Text("Связь поблизости · без интернета · без аккаунта")
+                .font(.system(size: 10)).foregroundStyle(.gray).padding(.bottom, 16)
+        }
+    }
+
+    private var conversation: some View {
+        VStack(spacing: 0) {
+            HStack {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(chat.connectedName ?? "VEIL").font(.system(size: 15, weight: .semibold))
+                    Text("Зашифрованное соединение Apple").font(.system(size: 11)).foregroundStyle(.green.opacity(0.85))
+                }
+                Spacer()
+                Button("Отключить") { chat.stop(); chat.start() }.font(.system(size: 11)).foregroundStyle(.gray)
+            }.padding(18)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(spacing: 12) {
+                        ForEach(chat.messages) { message in
+                            HStack {
+                                if message.isLocal { Spacer(minLength: 48) }
+                                VStack(alignment: message.isLocal ? .trailing : .leading, spacing: 5) {
+                                    Text(message.text).font(.system(size: 14)).foregroundStyle(message.isLocal ? Color.black : Color.white)
+                                    Text(message.date.formatted(date: .omitted, time: .shortened)).font(.system(size: 9)).foregroundStyle(message.isLocal ? Color.black.opacity(0.5) : Color.gray)
+                                }.padding(.horizontal, 14).padding(.vertical, 10)
+                                    .background(message.isLocal ? Color(red: 0.84, green: 0.87, blue: 0.92) : Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 15))
+                                if !message.isLocal { Spacer(minLength: 48) }
+                            }.id(message.id)
+                        }
+                    }.padding(16)
+                }.onChange(of: chat.messages.count) { _, _ in
+                    if let last = chat.messages.last { proxy.scrollTo(last.id, anchor: .bottom) }
+                }
+            }
+            HStack(spacing: 10) {
+                TextField("Сообщение…", text: $draft, axis: .vertical).lineLimit(1...4)
+                    .padding(12).background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 13))
+                Button {
+                    chat.send(draft); draft = ""
+                } label: {
+                    Image(systemName: "arrow.up").font(.system(size: 16, weight: .bold))
+                        .frame(width: 42, height: 42).background(Color.white, in: RoundedRectangle(cornerRadius: 12)).foregroundStyle(.black)
+                }
+            }.padding(13)
+        }
+    }
+}
