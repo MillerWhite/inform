@@ -43,6 +43,7 @@ final class IdentityVault {
     }
 
     var publicKeyData: Data { signingKey.publicKey.rawRepresentation }
+    func sign(_ data: Data) -> Data { try! signingKey.signature(for: data) }
 
     var fingerprint: String {
         let digest = SHA256.hash(data: publicKeyData)
