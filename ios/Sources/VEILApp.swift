@@ -373,7 +373,7 @@ struct ContentView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(chat.connectedName ?? "VEIL").font(.system(size: 15, weight: .semibold))
-                    Text("Защищённый канал MultipeerConnectivity").font(.system(size: 11)).foregroundStyle(.green.opacity(0.85))
+                    Text(chat.status).font(.system(size: 11)).foregroundStyle(chat.status.contains("подтверждена") ? .green.opacity(0.85) : .orange.opacity(0.85))
                 }
                 Spacer()
                 Button("Отключить") { chat.disconnect() }.font(.system(size: 11)).foregroundStyle(.gray)
