@@ -171,7 +171,7 @@ extension NearbyChat: MCNearbyServiceAdvertiserDelegate, MCNearbyServiceBrowserD
 struct ContentView: View {
     @EnvironmentObject private var chat: NearbyChat
     @State private var draft = ""
-    @State private var showPeers = false
+    @State private var showIdentityCard = false
     var body: some View {
         VStack(spacing: 0) {
             header
@@ -179,6 +179,7 @@ struct ContentView: View {
         }
         .background(Color(red: 0.035, green: 0.04, blue: 0.055).ignoresSafeArea())
         .onAppear { chat.start() }
+        .sheet(isPresented: $showIdentityCard) { IdentityCardView() }
         .alert("Запрос на подключение", isPresented: Binding(
             get: { chat.incomingName != nil },
             set: { if !$0 { chat.respondToInvitation(false) } }
@@ -195,6 +196,10 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text("VEIL").font(.system(size: 26, weight: .black, design: .rounded)).tracking(5)
                 Text("PRIVATE BY DESIGN").font(.system(size: 9, weight: .semibold)).tracking(2.4).foregroundStyle(.gray)
+            }
+            Button { showIdentityCard = true } label: {
+                Image(systemName: "qrcode").font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.white).padding(10).background(Color.white.opacity(0.08), in: Circle())
             }
             Spacer()
             Text(chat.identity).font(.system(size: 11, weight: .medium, design: .monospaced)).foregroundStyle(Color.white.opacity(0.65))
