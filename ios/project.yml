@@ -1,0 +1,20 @@
+name: VEIL
+options:
+  bundleIdPrefix: app.veil
+  deploymentTarget:
+    iOS: "17.0"
+targets:
+  VEIL:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+    info:
+      path: Sources/Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.veil.ios
+        PRODUCT_NAME: VEIL
+        SWIFT_VERSION: "5.9"
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: YES
