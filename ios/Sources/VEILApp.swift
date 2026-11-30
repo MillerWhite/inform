@@ -203,15 +203,22 @@ extension NearbyChat: MCNearbyServiceAdvertiserDelegate, MCNearbyServiceBrowserD
         case "proof":
             guard let fingerprint = peerFingerprints[peerID],
                   let challenge = pendingChallenges.removeValue(forKey: peerID),
-                  let encoded = packet.signature, let signature = Data(base64Encoded: encoded),
-                  let keyData = ContactStore.shared.publicKeyData(for: fingerprint),
-                  let publicKey = try? Curve25519.Signing.PublicKey(rawRepresentation: keyData),
-                  publicKey.isValidSignature(signature, for: challenge) else {
-                DispatchQueue.main.async { self.updateStatus("Проверка личности не пройдена") }
-                session.disconnect()
+                  let encoded = packet.signature,
+                  let signature = Data(base64Encoded: encoded) else {
+                DispatchQueue.main.async {
+                    self.status = "Проверка личности не пройдена"
+                    session.disconnect()
+                }
                 return
             }
             DispatchQueue.main.async {
+                guard let keyData = ContactStore.shared.publicKeyData(for: fingerprint),
+                      let publicKey = try? Curve25519.Signing.PublicKey(rawRepresentation: keyData),
+                      publicKey.isValidSignature(signature, for: challenge) else {
+                    self.status = "Проверка личности не пройдена"
+                    session.disconnect()
+                    return
+                }
                 self.authenticatedPeers.insert(peerID)
                 self.status = "Личность собеседника подтверждена · канал зашифрован"
             }
