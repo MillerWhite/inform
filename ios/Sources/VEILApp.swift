@@ -69,7 +69,11 @@ final class NearbyChat: NSObject, ObservableObject {
     }
 
     func connect(_ peer: MCPeerID) {
-        status = "Подключаемся к \(peer.displayName)…"
+        guard peerFingerprints[peer] != nil else {
+            status = "Контакт не подтверждён. Сначала добавьте его QR-код."
+            return
+        }
+        status = "Подключаемся к подтверждённому контакту…"
         browser.invitePeer(peer, to: session, withContext: nil, timeout: 20)
     }
 
@@ -121,6 +125,12 @@ extension NearbyChat: MCNearbyServiceAdvertiserDelegate, MCNearbyServiceBrowserD
 
     func browser(_ browser: MCNearbyServiceBrowser, foundPeer peerID: MCPeerID, withDiscoveryInfo info: [String : String]?) {
         DispatchQueue.main.async {
+            guard let fingerprint = ContactStore.shared.trustedFingerprint(for: peerID, publicKey: info?["pk"]) else {
+                self.peers.removeAll { $0 == peerID }
+                self.peerFingerprints.removeValue(forKey: peerID)
+                return
+            }
+            self.peerFingerprints[peerID] = fingerprint
             if !self.peers.contains(peerID) && !self.session.connectedPeers.contains(peerID) {
                 self.peers.append(peerID)
                 self.peers.sort { $0.displayName < $1.displayName }
@@ -129,7 +139,10 @@ extension NearbyChat: MCNearbyServiceAdvertiserDelegate, MCNearbyServiceBrowserD
     }
 
     func browser(_ browser: MCNearbyServiceBrowser, lostPeer peerID: MCPeerID) {
-        DispatchQueue.main.async { self.peers.removeAll { $0 == peerID } }
+        DispatchQueue.main.async {
+            self.peers.removeAll { $0 == peerID }
+            self.peerFingerprints.removeValue(forKey: peerID)
+        }
     }
 
     func browser(_ browser: MCNearbyServiceBrowser, didNotStartBrowsingForPeers error: Error) {
