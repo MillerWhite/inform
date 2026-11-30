@@ -19,7 +19,7 @@ struct VeilMessage: Identifiable, Codable {
 
 final class NearbyChat: NSObject, ObservableObject {
     private let service = "veil-chat"
-    private let peerID = MCPeerID(displayName: "VEIL-" + String(UUID().uuidString.prefix(6)))
+    private let peerID: MCPeerID
     private var session: MCSession!
     private var advertiser: MCNearbyServiceAdvertiser!
     private var browser: MCNearbyServiceBrowser!
@@ -33,7 +33,15 @@ final class NearbyChat: NSObject, ObservableObject {
     private var pendingInvitation: ((Bool, MCSession?) -> Void)?
 
     override init() {
-        identity = peerID.displayName
+        let defaults = UserDefaults.standard
+        let savedIdentity = defaults.string(forKey: "veil.identity") ?? ("VEIL-" + String(UUID().uuidString.prefix(8)))
+        defaults.set(savedIdentity, forKey: "veil.identity")
+        peerID = MCPeerID(displayName: savedIdentity)
+        identity = savedIdentity
+        if let saved = defaults.data(forKey: "veil.messages"),
+           let decoded = try? JSONDecoder().decode([VeilMessage].self, from: saved) {
+            messages = decoded
+        }
         super.init()
         session = MCSession(peer: peerID, securityIdentity: nil, encryptionPreference: .required)
         session.delegate = self
@@ -82,12 +90,19 @@ final class NearbyChat: NSObject, ObservableObject {
         do {
             try session.send(data, toPeers: session.connectedPeers, with: .reliable)
             messages.append(VeilMessage(id: UUID(), sender: "Вы", text: value, date: Date(), isLocal: true))
+            persistMessages()
         } catch {
             status = "Не удалось отправить сообщение"
         }
     }
 
     private struct WireMessage: Codable { let text: String; let date: Date }
+
+    private func persistMessages() {
+        if messages.count > 2000 { messages.removeFirst(messages.count - 2000) }
+        guard let data = try? JSONEncoder().encode(messages) else { return }
+        UserDefaults.standard.set(data, forKey: "veil.messages")
+    }
 
     private func updateStatus(_ value: String) {
         DispatchQueue.main.async { self.status = value }
@@ -144,6 +159,7 @@ extension NearbyChat: MCNearbyServiceAdvertiserDelegate, MCNearbyServiceBrowserD
         guard let incoming = try? JSONDecoder().decode(WireMessage.self, from: data) else { return }
         DispatchQueue.main.async {
             self.messages.append(VeilMessage(id: UUID(), sender: peerID.displayName, text: incoming.text, date: incoming.date, isLocal: false))
+            self.persistMessages()
         }
     }
 
@@ -232,7 +248,7 @@ struct ContentView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(chat.connectedName ?? "VEIL").font(.system(size: 15, weight: .semibold))
-                    Text("Зашифрованное соединение Apple").font(.system(size: 11)).foregroundStyle(.green.opacity(0.85))
+                    Text("Защищённый канал MultipeerConnectivity").font(.system(size: 11)).foregroundStyle(.green.opacity(0.85))
                 }
                 Spacer()
                 Button("Отключить") { chat.disconnect() }.font(.system(size: 11)).foregroundStyle(.gray)
