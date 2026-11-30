@@ -170,7 +170,7 @@ struct ContentView: View {
             Button("Принять") { chat.respondToInvitation(true) }
             Button("Отклонить", role: .cancel) { chat.respondToInvitation(false) }
         } message: {
-            Text("\\(chat.incomingName ?? "Устройство") хочет подключиться к VEIL.")
+            Text((chat.incomingName ?? "Устройство") + " хочет подключиться к VEIL.")
         }
     }
 
